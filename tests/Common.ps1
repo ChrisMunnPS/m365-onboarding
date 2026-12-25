@@ -1,0 +1,219 @@
+# ===================================================================================================
+# Shared Pester helpers for M365-Onboarding-GUI
+# Dot-source this file inside a BeforeAll block. It loads the production functions directly from
+# the application script using the PowerShell AST (nothing in the GUI is executed) and exposes
+# small fixtures used by the test files. ASCII only; PowerShell 5.1+ and Pester 5+ compatible.
+# ===================================================================================================
+
+$script:AppScriptPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'M365-Onboarding-GUI.ps1'
+$script:SampleConfigPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'onboarding.config.json'
+
+$parseTokens = $null
+$parseErrors = $null
+$onboardAst = [System.Management.Automation.Language.Parser]::ParseFile($script:AppScriptPath, [ref]$parseTokens, [ref]$parseErrors)
+if (@($parseErrors).Count -gt 0) {
+    throw ('The application script has parse errors: {0}' -f ((@($parseErrors) | ForEach-Object { $_.Message }) -join '; '))
+}
+$functionDefinitions = @($onboardAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
+foreach ($definition in $functionDefinitions) {
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
+
+# Script-scope constants normally initialised at the top of the application script.
+$script:ToolName = 'Microsoft 365 User Onboarding'
+$script:ToolVersion = '1.0.0'
+$script:ReleaseDate = '2026-12-25'
+$script:SupportedSchemaVersion = '1.0'
+$script:MaxUsernameCandidateCount = 80
+$script:MinPasswordLength = 8
+$script:MaxPasswordLength = 256
+
+function Read-OnboardSampleConfigRaw {
+    return (Get-Content -LiteralPath $script:SampleConfigPath -Raw -Encoding UTF8)
+}
+
+function Get-OnboardSampleJsonObject {
+    return ((Read-OnboardSampleConfigRaw) | ConvertFrom-Json)
+}
+
+function ConvertTo-OnboardTestConfig {
+    param([Parameter(Mandatory)]$Object)
+    $json = $Object | ConvertTo-Json -Depth 20
+    return (ConvertTo-OnboardConfig -RawJson $json)
+}
+
+function Get-OnboardTestConfig {
+    <# Returns the validation result for a copy of the sample configuration after an optional mutation. #>
+    param([scriptblock]$Mutate = $null)
+    $obj = Get-OnboardSampleJsonObject
+    if ($null -ne $Mutate) { & $Mutate $obj }
+    return (ConvertTo-OnboardTestConfig -Object $obj)
+}
+
+function Get-OnboardSampleConfig {
+    $result = ConvertTo-OnboardConfig -RawJson (Read-OnboardSampleConfigRaw)
+    if (-not $result.Ok) { throw ('Sample configuration is invalid: {0}' -f ($result.Errors -join '; ')) }
+    return $result.Config
+}
+
+function New-OnboardFakeSync {
+    <# Builds a hashtable shaped like the real shared Sync state, with a healthy fake tenant inventory. #>
+    param(
+        [Parameter(Mandatory)]$Config,
+        [switch]$Disconnected
+    )
+    $scopes = @(Get-OnboardRequiredScopes -Config $Config)
+    $skus = [System.Collections.Generic.List[object]]::new()
+    foreach ($lic in @($Config.licenses)) {
+        $skus.Add([pscustomobject]@{
+                SkuPartNumber    = [string]$lic.skuPartNumber
+                CapabilityStatus = 'Enabled'
+                SkuIds           = @(('sku-' + [string]$lic.key))
+                EnabledSeats     = 25
+                Consumed         = 5
+            })
+    }
+    $groups = [System.Collections.Generic.List[object]]::new()
+    $gi = 0
+    foreach ($g in @($Config.groups)) {
+        $gi++
+        $groups.Add([pscustomobject]@{
+                Key            = [string]$g.key
+                Found          = $true
+                Id             = ('10000000-0000-0000-0000-{0:D12}' -f $gi)
+                DisplayName    = [string]$g.displayName
+                Error          = $null
+                IsDynamic      = $false
+                IsSynced       = $false
+                NameMismatch   = $false
+                MembershipRule = $null
+            })
+    }
+    $tenant = [pscustomobject]@{
+        Loaded           = $true
+        DomainError      = $null
+        Domains          = @([pscustomobject]@{ Name = [string]$Config.organization.defaultDomain })
+        SkuError         = $null
+        Skus             = @($skus)
+        GroupError       = $null
+        Groups           = @($groups)
+        OrganizationName = [string]$Config.organization.displayName
+        TenantDomain     = [string]$Config.organization.defaultDomain
+    }
+    return @{
+        GraphConnected = (-not $Disconnected)
+        Tenant         = $tenant
+        GraphScopes    = @($scopes)
+        CreatedCount   = 0
+        Config         = $Config
+        DryRun         = $true
+        Busy           = $false
+        LastResult     = $null
+        LastError      = $null
+        Status         = 'Ready.'
+        LogDirectory   = ''
+        LogFile        = ''
+        LogQueue       = $null
+        GraphAccount   = 'ops@contoso.com'
+        GraphTenantId  = 'tenant-id'
+    }
+}
+
+function New-OnboardTestForm {
+    <# Returns a form state hashtable matching Get-FormState that produces a valid plan against the sample config. #>
+    param(
+        [string]$FirstName = 'John',
+        [string]$LastName = 'Doe',
+        [string]$FormatId = 'flast',
+        [bool]$DryRun = $true
+    )
+    return @{
+        FirstName           = $FirstName
+        LastName            = $LastName
+        DisplayName         = ('{0} {1}' -f $FirstName, $LastName)
+        FormatId            = $FormatId
+        Domain              = 'contoso.com'
+        DepartmentId        = 'it'
+        LocationId          = 'hq-nyc'
+        UsageLocation       = 'US'
+        JobTitle            = 'IT Support Technician'
+        Manager             = $null
+        LicenseKeys         = @('m365-e3')
+        GroupKeys           = @('all-staff', 'it-team')
+        DryRun              = $DryRun
+        AccountEnabled      = $true
+        ForceChangePassword = $true
+        CustomPassword      = $false
+        CustomPasswordValue = ''
+        ConfirmPassword     = ''
+        GeneratedPassword   = (New-OnboardPassword -Length 16)
+    }
+}
+
+function New-OnboardTestUsernameCheck {
+    <# Returns a successful username-check object keyed to the supplied form. #>
+    param(
+        [Parameter(Mandatory)][hashtable]$Form,
+        [string]$LocalPart = 'jdoe'
+    )
+    $domain = [string]$Form['Domain']
+    if ([string]::IsNullOrWhiteSpace($domain)) { $domain = 'contoso.com' }
+    $key = Get-OnboardUsernameRequestKey -FirstName ([string]$Form['FirstName']) -LastName ([string]$Form['LastName']) -FormatId ([string]$Form['FormatId']) -Domain $domain
+    return [pscustomobject]@{
+        Key           = $key
+        Success       = $true
+        LocalPart     = $LocalPart
+        Upn           = ('{0}@{1}' -f $LocalPart, $domain)
+        MailNickname  = $LocalPart
+        FormatId      = [string]$Form['FormatId']
+        FormatLabel   = 'Test format'
+        Attempts      = 1
+        Collisions    = @()
+        Error         = $null
+        CheckedAt     = (Get-Date).ToString('o')
+        FirstName     = [string]$Form['FirstName']
+        LastName      = [string]$Form['LastName']
+        Domain        = $domain
+    }
+}
+
+function New-OnboardTestCreateRequest {
+    <# Returns a worker create/dry-run request matching what Start-OnboardCreateUi sends. #>
+    param(
+        [string]$Password = '',
+        [bool]$DryRun = $true,
+        [string]$Confirmation = ''
+    )
+    if ([string]::IsNullOrEmpty($Password)) { $Password = New-OnboardPassword -Length 16 }
+    return @{
+        FirstName           = 'John'
+        LastName            = 'Doe'
+        DisplayName         = 'John Doe'
+        LocalPart           = 'jdoe'
+        Domain              = 'contoso.com'
+        Upn                 = 'jdoe@contoso.com'
+        JobTitle            = 'IT Support Technician'
+        Department          = 'Information Technology'
+        DepartmentId        = 'it'
+        LocationId          = 'hq-nyc'
+        UsageLocation       = 'US'
+        Office              = 'New York HQ'
+        Company             = 'Contoso Ltd'
+        StreetAddress       = '1 Contoso Way'
+        City                = 'New York'
+        State               = 'NY'
+        PostalCode          = '10001'
+        Country             = 'United States'
+        BusinessPhone       = '+1 212 555 0100'
+        PreferredLanguage   = 'en-US'
+        Manager             = $null
+        LicenseKeys         = @('m365-e3')
+        GroupKeys           = @('all-staff', 'it-team')
+        DryRun              = $DryRun
+        AccountEnabled      = $true
+        ForceChangePassword = $true
+        CustomPassword      = $false
+        Password            = $Password
+        Confirmation        = $Confirmation
+    }
+}

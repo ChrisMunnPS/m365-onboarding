@@ -1,0 +1,221 @@
+# ===================================================================================================
+# Configuration loading and validation tests
+# ===================================================================================================
+
+Describe 'Configuration validation' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+    }
+
+    It 'accepts the shipped sample configuration and normalises key fields' {
+        $raw = Read-OnboardSampleConfigRaw
+        $result = ConvertTo-OnboardConfig -RawJson $raw
+        $result.Ok | Should -Be $true
+        @($result.Errors).Count | Should -Be 0
+        $result.Config.schemaVersion | Should -Be '1.0'
+        $result.Config.organization.displayName | Should -Be 'Contoso Ltd'
+        $result.Config.organization.defaultDomain | Should -Be 'contoso.com'
+        @($result.Config.organization.allowedDomains) | Should -Contain 'contoso.com'
+        @($result.Config.usageLocations).Count | Should -Be 4
+        @($result.Config.locations).Count | Should -Be 4
+        @($result.Config.departments).Count | Should -Be 7
+        @($result.Config.licenses).Count | Should -Be 5
+        @($result.Config.groups).Count | Should -Be 7
+        @($result.Config.username.formats).Count | Should -Be 3
+        (@($result.Config.username.formats | ForEach-Object { $_.id }) -join ',') | Should -Be 'flast,first.last,firstl'
+        $result.Config.password.length | Should -Be 16
+        $result.Config.safety.dryRunDefault | Should -Be $true
+        $result.Config.safety.requireTypedConfirmation | Should -Be $true
+        $result.Config.safety.maxCreatesPerSession | Should -Be 10
+    }
+
+    It 'fails with clear errors when required sections are missing' {
+        $result = ConvertTo-OnboardConfig -RawJson '{}'
+        $result.Ok | Should -Be $false
+        $result.Config | Should -BeNullOrEmpty
+        $joined = ($result.Errors -join ' ')
+        $joined | Should -Match 'organization must be a JSON object'
+        $joined | Should -Match 'usageLocations must contain at least one entry'
+        $joined | Should -Match 'username must be a JSON object'
+        $joined | Should -Match 'locations must contain at least one valid location'
+        $joined | Should -Match 'departments must contain at least one valid department'
+    }
+
+    It 'rejects malformed JSON without throwing' {
+        $result = ConvertTo-OnboardConfig -RawJson '{ "organization": '
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match 'not valid JSON'
+    }
+
+    It 'treats every configuration value as inert data' {
+        $marker = 'Contoso $(throw "config-was-executed")'
+        $result = Get-OnboardTestConfig { param($c) $c.organization.displayName = $marker; $c.usageLocations[0].name = '$([System.IO.File]::WriteAllText("x","y"))' }
+        $result.Ok | Should -Be $true
+        $result.Config.organization.displayName | Should -BeExactly $marker
+        $result.Config.usageLocations[0].name | Should -BeExactly '$([System.IO.File]::WriteAllText("x","y"))'
+    }
+
+    It 'rejects an unsupported schemaVersion' {
+        $result = Get-OnboardTestConfig { param($c) $c.schemaVersion = '2.0' }
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match "schemaVersion '2.0' is not supported"
+    }
+
+    It 'warns when schemaVersion is missing and assumes the supported version' {
+        $result = Get-OnboardTestConfig { param($c) $c.PSObject.Properties.Remove('schemaVersion') }
+        $result.Ok | Should -Be $true
+        ($result.Warnings -join ' ') | Should -Match 'schemaVersion is not set'
+    }
+
+    It 'inserts the default domain into allowedDomains and warns when it is missing' {
+        $result = Get-OnboardTestConfig { param($c) $c.organization.allowedDomains = @('contoso.onmicrosoft.com') }
+        $result.Ok | Should -Be $true
+        ($result.Warnings -join ' ') | Should -Match 'added to allowedDomains'
+        $result.Config.organization.allowedDomains[0] | Should -Be 'contoso.com'
+        @($result.Config.organization.allowedDomains) | Should -Contain 'contoso.onmicrosoft.com'
+    }
+
+    It 'rejects two license entries that map to the same SKU part number' {
+        $result = Get-OnboardTestConfig { param($c) $c.licenses[1].skuPartNumber = 'SPE_E3' }
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match "both use skuPartNumber 'SPE_E3'"
+    }
+
+    It 'rejects duplicate license keys and duplicate group keys' {
+        $dupLicense = Get-OnboardTestConfig { param($c) $c.licenses[1].key = 'm365-e3' }
+        $dupLicense.Ok | Should -Be $false
+        ($dupLicense.Errors -join ' ') | Should -Match "licenses contains duplicate key 'm365-e3'"
+
+        $dupGroup = Get-OnboardTestConfig { param($c) $c.groups[1].key = 'all-staff' }
+        $dupGroup.Ok | Should -Be $false
+        ($dupGroup.Errors -join ' ') | Should -Match "groups contains duplicate key 'all-staff'"
+    }
+
+    It 'rejects department references to unknown license and group keys' {
+        $badLicense = Get-OnboardTestConfig { param($c) $c.departments[0].licenseKeys = @('no-such-license') }
+        $badLicense.Ok | Should -Be $false
+        ($badLicense.Errors -join ' ') | Should -Match "unknown license key 'no-such-license'"
+
+        $badGroup = Get-OnboardTestConfig { param($c) $c.departments[0].groupKeys = @('no-such-group') }
+        $badGroup.Ok | Should -Be $false
+        ($badGroup.Errors -join ' ') | Should -Match "unknown group key 'no-such-group'"
+    }
+
+    It 'rejects an invalid group object id' {
+        $result = Get-OnboardTestConfig { param($c) $c.groups[0].id = 'not-a-guid' }
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match 'invalid id'
+    }
+
+    It 'rejects unknown tokens and missing name tokens in username formats' {
+        $unknownToken = Get-OnboardTestConfig { param($c) $c.username.formats[0].pattern = '{first}.{middle}' }
+        $unknownToken.Ok | Should -Be $false
+        ($unknownToken.Errors -join ' ') | Should -Match 'unknown token'
+
+        $noName = Get-OnboardTestConfig { param($c) $c.username.formats[0].pattern = '{f}{l}' }
+        $noName.Ok | Should -Be $false
+        ($noName.Errors -join ' ') | Should -Match 'must include \{first\} or \{last\}'
+    }
+
+    It 'rejects a configuration with no enabled username formats' {
+        $result = Get-OnboardTestConfig { param($c) foreach ($f in $c.username.formats) { $f.enabled = $false } }
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match 'username.formats must contain at least one enabled, valid format'
+    }
+
+    It 'rejects invalid usage location codes and duplicate codes' {
+        $badCode = Get-OnboardTestConfig { param($c) $c.usageLocations[0].code = 'USA' }
+        $badCode.Ok | Should -Be $false
+        ($badCode.Errors -join ' ') | Should -Match "invalid code 'USA'"
+
+        $dupCode = Get-OnboardTestConfig { param($c) $c.usageLocations[1].code = 'US' }
+        $dupCode.Ok | Should -Be $false
+        ($dupCode.Errors -join ' ') | Should -Match "duplicate code 'US'"
+    }
+
+    It 'rejects out-of-range numeric settings' {
+        $result = Get-OnboardTestConfig {
+            param($c)
+            $c.username.maxLength = 4
+            $c.username.collision.maxAttempts = 0
+            $c.password.length = 8
+            $c.safety.maxCreatesPerSession = -1
+        }
+        $result.Ok | Should -Be $false
+        $joined = ($result.Errors -join ' ')
+        $joined | Should -Match 'username.maxLength must be an integer between 8 and 64'
+        $joined | Should -Match 'username.collision.maxAttempts must be an integer between 1 and 100'
+        $joined | Should -Match 'password.length must be an integer between 12 and 64'
+        $joined | Should -Match 'safety.maxCreatesPerSession must be an integer between 0 and 1000'
+    }
+
+    It 'rejects catalogs that are empty while a requirement demands them' {
+        $noLicense = Get-OnboardTestConfig {
+            param($c)
+            $c.licenses = @()
+            foreach ($d in $c.departments) { $d.licenseKeys = @() }
+        }
+        $noLicense.Ok | Should -Be $false
+        ($noLicense.Errors -join ' ') | Should -Match 'requireLicense is true but the licenses catalog is empty'
+
+        $noGroup = Get-OnboardTestConfig {
+            param($c)
+            $c.groups = @()
+            foreach ($d in $c.departments) { $d.groupKeys = @() }
+        }
+        $noGroup.Ok | Should -Be $false
+        ($noGroup.Errors -join ' ') | Should -Match 'requireAtLeastOneGroup is true but the groups catalog is empty'
+    }
+
+    It 'rejects defaults and department defaults that reference unknown ids' {
+        $result = Get-OnboardTestConfig {
+            param($c)
+            $c.defaults.departmentId = 'ghost'
+            $c.defaults.locationId = 'ghost-site'
+            $c.departments[0].defaultLocationId = 'ghost-site'
+        }
+        $result.Ok | Should -Be $false
+        $joined = ($result.Errors -join ' ')
+        $joined | Should -Match "defaults.departmentId references unknown department 'ghost'"
+        $joined | Should -Match "defaults.locationId references unknown location 'ghost-site'"
+        $joined | Should -Match "unknown defaultLocationId 'ghost-site'"
+    }
+
+    It 'validates a format pattern with {f} or {l} only and accepts it when a name token exists' {
+        $result = Get-OnboardTestConfig { param($c) $c.username.formats[2].pattern = '{first}-{l}' }
+        $result.Ok | Should -Be $true
+        $result.Config.username.formats[2].pattern | Should -Be '{first}-{l}'
+    }
+}
+
+Describe 'Read-OnboardConfig file handling' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+    }
+
+    It 'reports a clear error for a missing file' {
+        $missing = Join-Path $TestDrive 'does-not-exist.json'
+        $result = Read-OnboardConfig -Path $missing
+        $result.Ok | Should -Be $false
+        ($result.Errors -join ' ') | Should -Match 'Configuration file not found'
+    }
+
+    It 'reports invalid JSON from a file and does not return a config' {
+        $path = Join-Path $TestDrive 'broken.json'
+        Set-Content -LiteralPath $path -Value '{ "schemaVersion": "1.0", ' -Encoding UTF8
+        $result = Read-OnboardConfig -Path $path
+        $result.Ok | Should -Be $false
+        $result.Config | Should -BeNullOrEmpty
+        ($result.Errors -join ' ') | Should -Match 'not valid JSON'
+    }
+
+    It 'loads the sample configuration file and returns raw JSON, warnings and a timestamp' {
+        $result = Read-OnboardConfig -Path $script:SampleConfigPath
+        $result.Ok | Should -Be $true
+        $result.Config | Should -Not -BeNullOrEmpty
+        $result.RawJson | Should -Match '"schemaVersion"'
+        $result.Path | Should -Be ([System.IO.Path]::GetFullPath($script:SampleConfigPath))
+        $result.LoadedAt | Should -Not -BeNullOrEmpty
+        @($result.Warnings).Count | Should -Be 0
+    }
+}
