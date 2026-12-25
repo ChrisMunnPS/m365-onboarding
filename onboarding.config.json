@@ -1,0 +1,204 @@
+{
+  "schemaVersion": "1.0",
+  "organization": {
+    "displayName": "Contoso Ltd",
+    "companyName": "Contoso Ltd",
+    "defaultDomain": "contoso.com",
+    "allowedDomains": [
+      "contoso.com",
+      "contoso.onmicrosoft.com"
+    ],
+    "defaultUsageLocation": "US",
+    "defaultLanguage": "en-US"
+  },
+  "username": {
+    "maxLength": 64,
+    "lowercase": true,
+    "stripDiacritics": true,
+    "formats": [
+      { "id": "flast", "label": "First initial + last name (jdoe)", "pattern": "{f}{last}", "enabled": true },
+      { "id": "first.last", "label": "First name + dot + last name (john.doe)", "pattern": "{first}.{last}", "enabled": true },
+      { "id": "firstl", "label": "First name + last initial (johnd)", "pattern": "{first}{l}", "enabled": true },
+      { "id": "last.first", "label": "Last name + dot + first name (doe.john)", "pattern": "{last}.{first}", "enabled": false }
+    ],
+    "collision": {
+      "maxAttempts": 25,
+      "suffixStart": 1
+    },
+    "reserved": [
+      "admin", "administrator", "root", "support", "helpdesk", "it", "hr", "finance",
+      "sales", "noreply", "no-reply", "postmaster", "hostmaster", "webmaster", "abuse",
+      "security", "privacy", "legal", "billing", "info", "contact", "office"
+    ]
+  },
+  "usageLocations": [
+    { "code": "US", "name": "United States", "default": true },
+    { "code": "GB", "name": "United Kingdom", "default": false },
+    { "code": "CA", "name": "Canada", "default": false },
+    { "code": "DE", "name": "Germany", "default": false }
+  ],
+  "locations": [
+    {
+      "id": "hq-nyc",
+      "name": "New York HQ",
+      "usageLocation": "US",
+      "office": "New York HQ",
+      "companyName": "Contoso Ltd",
+      "streetAddress": "1 Contoso Way",
+      "city": "New York",
+      "state": "NY",
+      "postalCode": "10001",
+      "country": "United States",
+      "phone": "+1 212 555 0100",
+      "preferredLanguage": "en-US"
+    },
+    {
+      "id": "london",
+      "name": "London Office",
+      "usageLocation": "GB",
+      "office": "London Office",
+      "companyName": "Contoso Ltd",
+      "streetAddress": "10 Bishopsgate",
+      "city": "London",
+      "state": "",
+      "postalCode": "EC2N 4BQ",
+      "country": "United Kingdom",
+      "phone": "+44 20 7946 0100",
+      "preferredLanguage": "en-GB"
+    },
+    {
+      "id": "toronto",
+      "name": "Toronto Office",
+      "usageLocation": "CA",
+      "office": "Toronto Office",
+      "companyName": "Contoso Ltd",
+      "streetAddress": "200 Bay Street",
+      "city": "Toronto",
+      "state": "ON",
+      "postalCode": "M5J 2J1",
+      "country": "Canada",
+      "phone": "+1 416 555 0100",
+      "preferredLanguage": "en-CA"
+    },
+    {
+      "id": "berlin",
+      "name": "Berlin Office",
+      "usageLocation": "DE",
+      "office": "Berlin Office",
+      "companyName": "Contoso GmbH",
+      "streetAddress": "Friedrichstrasse 100",
+      "city": "Berlin",
+      "state": "",
+      "postalCode": "10117",
+      "country": "Germany",
+      "phone": "+49 30 5550 0100",
+      "preferredLanguage": "de-DE"
+    }
+  ],
+  "licenses": [
+    { "key": "m365-e3", "displayName": "Microsoft 365 E3", "skuPartNumber": "SPE_E3", "disabledPlans": [] },
+    { "key": "m365-e5", "displayName": "Microsoft 365 E5", "skuPartNumber": "SPE_E5", "disabledPlans": [] },
+    { "key": "o365-e3", "displayName": "Office 365 E3", "skuPartNumber": "ENTERPRISEPACK", "disabledPlans": [] },
+    { "key": "m365-business-premium", "displayName": "Microsoft 365 Business Premium", "skuPartNumber": "SPB", "disabledPlans": [] },
+    { "key": "power-bi-pro", "displayName": "Power BI Pro", "skuPartNumber": "POWER_BI_PRO", "disabledPlans": [] }
+  ],
+  "groups": [
+    { "key": "all-staff", "displayName": "All Staff", "id": "" },
+    { "key": "it-team", "displayName": "IT Team", "id": "" },
+    { "key": "hr-team", "displayName": "HR Team", "id": "" },
+    { "key": "finance-team", "displayName": "Finance Team", "id": "" },
+    { "key": "sales-team", "displayName": "Sales Team", "id": "" },
+    { "key": "operations-team", "displayName": "Operations Team", "id": "" },
+    { "key": "engineering-team", "displayName": "Engineering Team", "id": "" }
+  ],
+  "departments": [
+    {
+      "id": "exec",
+      "name": "Executive",
+      "defaultLocationId": "hq-nyc",
+      "jobTitles": ["Executive Assistant", "Chief Operating Officer", "Chief Executive Officer"],
+      "defaultJobTitle": "Executive Assistant",
+      "licenseKeys": ["m365-e5"],
+      "groupKeys": ["all-staff"]
+    },
+    {
+      "id": "it",
+      "name": "Information Technology",
+      "defaultLocationId": "hq-nyc",
+      "jobTitles": ["IT Support Technician", "Systems Administrator", "Security Analyst", "IT Manager"],
+      "defaultJobTitle": "IT Support Technician",
+      "licenseKeys": ["m365-e3", "power-bi-pro"],
+      "groupKeys": ["all-staff", "it-team"]
+    },
+    {
+      "id": "hr",
+      "name": "Human Resources",
+      "defaultLocationId": "hq-nyc",
+      "jobTitles": ["HR Coordinator", "Recruiter", "HR Business Partner"],
+      "defaultJobTitle": "HR Coordinator",
+      "licenseKeys": ["m365-e3"],
+      "groupKeys": ["all-staff", "hr-team"]
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "defaultLocationId": "hq-nyc",
+      "jobTitles": ["Accounts Payable Clerk", "Financial Analyst", "Controller"],
+      "defaultJobTitle": "Financial Analyst",
+      "licenseKeys": ["m365-e3"],
+      "groupKeys": ["all-staff", "finance-team"]
+    },
+    {
+      "id": "sales",
+      "name": "Sales",
+      "defaultLocationId": "london",
+      "jobTitles": ["Sales Representative", "Account Executive", "Sales Manager"],
+      "defaultJobTitle": "Sales Representative",
+      "licenseKeys": ["m365-e3", "power-bi-pro"],
+      "groupKeys": ["all-staff", "sales-team"]
+    },
+    {
+      "id": "operations",
+      "name": "Operations",
+      "defaultLocationId": "toronto",
+      "jobTitles": ["Operations Coordinator", "Logistics Specialist", "Operations Manager"],
+      "defaultJobTitle": "Operations Coordinator",
+      "licenseKeys": ["m365-business-premium"],
+      "groupKeys": ["all-staff", "operations-team"]
+    },
+    {
+      "id": "engineering",
+      "name": "Engineering",
+      "defaultLocationId": "berlin",
+      "jobTitles": ["Software Engineer", "QA Engineer", "Engineering Manager"],
+      "defaultJobTitle": "Software Engineer",
+      "licenseKeys": ["m365-e3"],
+      "groupKeys": ["all-staff", "engineering-team"]
+    }
+  ],
+  "defaults": {
+    "departmentId": "it",
+    "locationId": "hq-nyc",
+    "accountEnabled": true
+  },
+  "requirements": {
+    "requireDepartment": true,
+    "requireLocation": true,
+    "requireJobTitle": true,
+    "requireManager": false,
+    "requireLicense": true,
+    "requireAtLeastOneGroup": true
+  },
+  "password": {
+    "length": 16,
+    "requireChangeNextSignIn": true
+  },
+  "safety": {
+    "dryRunDefault": true,
+    "requireTypedConfirmation": true,
+    "maxCreatesPerSession": 10
+  },
+  "logging": {
+    "writeJsonSummary": true
+  }
+}

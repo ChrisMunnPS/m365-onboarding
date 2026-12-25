@@ -1,0 +1,22 @@
+# Generated logs, JSON run summaries and operator exports (contain tenant data / PII)
+Logs/
+Reports/
+OnboardingRun_*.json
+M365Onboarding_*.log
+*.log
+
+# Local configuration overrides that may contain tenant-specific details
+onboarding.config.local.json
+
+# Local secrets / certificates / backups
+*.pfx
+*.cer
+*.key
+*.secrets.json
+*.bak
+
+# Editor and OS state
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
