@@ -3,6 +3,7 @@ Logs/
 Reports/
 OnboardingRun_*.json
 M365Onboarding_*.log
+*_onboarding_*.log
 *.log
 
 # Local configuration overrides that may contain tenant-specific details

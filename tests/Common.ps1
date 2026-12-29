@@ -21,8 +21,8 @@ foreach ($definition in $functionDefinitions) {
 
 # Script-scope constants normally initialised at the top of the application script.
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.0.0'
-$script:ReleaseDate = '2026-12-25'
+$script:ToolVersion = '1.2.0'
+$script:ReleaseDate = '2026-12-28'
 $script:SupportedSchemaVersion = '1.0'
 $script:MaxUsernameCandidateCount = 80
 $script:MinPasswordLength = 8
@@ -85,8 +85,11 @@ function New-OnboardFakeSync {
                 Error          = $null
                 IsDynamic      = $false
                 IsSynced       = $false
+                IsRoleAssignable = $false
                 NameMismatch   = $false
                 MembershipRule = $null
+                AssignedSkuPartNumbers = @()
+                AssignedSkuIds = @()
             })
     }
     $tenant = [pscustomobject]@{
@@ -99,6 +102,7 @@ function New-OnboardFakeSync {
         Groups           = @($groups)
         OrganizationName = [string]$Config.organization.displayName
         TenantDomain     = [string]$Config.organization.defaultDomain
+        GroupAssignedSkuPartNumbers = @()
     }
     return @{
         GraphConnected = (-not $Disconnected)

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "M365-Onboarding-GUI configuration",
-  "description": "Configuration schema 1.0 for M365-Onboarding-GUI.ps1. The application validates the file itself; this schema enables editor autocomplete and inline hints. Unknown properties are ignored by the application.",
+  "description": "Configuration schema 1.0 (v1.2.0 additions) for M365-Onboarding-GUI.ps1. The application validates the file itself; this schema enables editor autocomplete and inline hints. Unknown properties are ignored by the application.",
   "type": "object",
   "required": ["organization", "usageLocations", "username", "locations", "departments"],
   "properties": {
@@ -28,7 +28,12 @@
           "pattern": "^[A-Za-z]{2}$",
           "description": "Default ISO 3166-1 alpha-2 usage location. Must be listed in usageLocations. Defaults to the first default-marked usage location."
         },
-        "defaultLanguage": { "type": "string", "description": "Default preferred language, for example en-US. Defaults to en-US." }
+        "defaultLanguage": { "type": "string", "description": "Default preferred language, for example en-US. Defaults to en-US." },
+        "logoPath": {
+          "type": "string",
+          "pattern": "^.*\\.(jpg|jpeg|png|gif)$",
+          "description": "Optional company logo shown in the app header and logo card. Relative paths resolve against the configuration folder. Supported extensions: .jpg, .jpeg, .png, .gif. Empty or omitted means no configured logo."
+        }
       }
     },
     "username": {
@@ -112,13 +117,13 @@
     },
     "licenses": {
       "type": "array",
-      "description": "License catalog offered in the UI. Leave empty when no licenses are assigned.",
+      "description": "Optional friendly license mapping. Assignable licenses are always derived from the connected tenant's subscribedSkus, so this catalog may be omitted or empty. Entries matched by skuPartNumber keep their key, displayName and disabledPlans; assignable tenant SKUs without an entry use the lower-case skuPartNumber as their key. Entries whose SKU is missing, disabled or not applicable to users are shown as not assignable with a reason.",
       "items": {
         "type": "object",
         "required": ["key", "skuPartNumber"],
         "properties": {
-          "key": { "$ref": "#/definitions/id", "description": "Unique license key used by departments." },
-          "displayName": { "type": "string", "description": "Friendly name. Defaults to the key." },
+          "key": { "$ref": "#/definitions/id", "description": "Unique friendly license key used by departments." },
+          "displayName": { "type": "string", "description": "Friendly name. Defaults to the skuPartNumber." },
           "skuPartNumber": { "type": "string", "minLength": 1, "description": "Microsoft Graph skuPartNumber, for example SPE_E3. Each SKU may appear only once." },
           "disabledPlans": {
             "type": "array",
@@ -165,7 +170,12 @@
           "licenseKeys": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "License keys pre-selected for this department."
+            "description": "License keys pre-selected for this department. Keys may be config license keys or tenant-derived keys (lower-case skuPartNumber)."
+          },
+          "licenseSkuPartNumbers": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "SKU part numbers pre-selected for this department once the derived tenant catalog is loaded (for example SPE_E3). Works without a config licenses catalog."
           },
           "groupKeys": {
             "type": "array",
@@ -192,7 +202,7 @@
         "requireLocation": { "type": "boolean", "default": true },
         "requireJobTitle": { "type": "boolean", "default": false },
         "requireManager": { "type": "boolean", "default": false },
-        "requireLicense": { "type": "boolean", "default": false, "description": "Cannot be true when the licenses catalog is empty." },
+        "requireLicense": { "type": "boolean", "default": false, "description": "Requires at least one selected license. Assignable licenses are derived from the tenant, so an empty config catalog is allowed." },
         "requireAtLeastOneGroup": { "type": "boolean", "default": false, "description": "Cannot be true when the groups catalog is empty." }
       }
     },
@@ -200,8 +210,113 @@
       "type": "object",
       "description": "Temporary password policy.",
       "properties": {
-        "length": { "type": "integer", "minimum": 12, "maximum": 64, "default": 16, "description": "Generated password length." },
+        "length": { "type": "integer", "minimum": 12, "maximum": 64, "default": 16, "description": "Minimum generated password length." },
+        "style": {
+          "type": "string",
+          "enum": ["memorable", "random"],
+          "default": "memorable",
+          "description": "Generated password style. 'memorable' joins safe dictionary words with a separator and appends a digit; 'random' uses all four character classes."
+        },
+        "wordCount": { "type": "integer", "minimum": 3, "maximum": 8, "default": 4, "description": "Number of dictionary words for memorable passwords." },
+        "separator": {
+          "type": "string",
+          "enum": [",", "-", "."],
+          "default": "-",
+          "description": "Separator between words in memorable passwords: comma, dash or dot."
+        },
         "requireChangeNextSignIn": { "type": "boolean", "default": true, "description": "Initial state of the forced password change toggle." }
+      }
+    },
+    "options": {
+      "type": "object",
+      "description": "Workflow options: permission profile, license visibility, contractor group handling, Temporary Access Pass, lifecycle attributes, Graph retry, copy access and approval hand-off.",
+      "properties": {
+        "permissionProfile": {
+          "type": "string",
+          "enum": ["provisioning", "readonly"],
+          "default": "provisioning",
+          "description": "readonly requests User.Read, User.Read.All, Group.Read.All and Organization.Read.All and disables write sections. provisioning requests User.Read, User.ReadWrite.All, Directory.Read.All and LicenseAssignment.ReadWrite.All, plus GroupMember.ReadWrite.All when groups are configured, UserAuthenticationMethod.ReadWrite.All when temporaryAccessPass.enabled is true and User-LifeCycleInfo.ReadWrite.All when lifecycle.enabled is true."
+        },
+        "temporaryAccessPass": {
+          "type": "object",
+          "description": "Temporary Access Pass (TAP) sign-in option. When requested, the user is created without a password and a TAP is issued after creation. The pass value is shown once in the result and is never logged, summarised or saved.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Shows the TAP option in the UI and requests the UserAuthenticationMethod.ReadWrite.All scope." },
+            "defaultLifetimeMinutes": { "type": "integer", "minimum": 10, "maximum": 480, "default": 60, "description": "Default TAP lifetime in minutes." },
+            "defaultOneTimeUse": { "type": "boolean", "default": true, "description": "Default state of the one-time use option." }
+          }
+        },
+        "lifecycle": {
+          "type": "object",
+          "description": "Optional employee lifecycle and start-date attributes written after creation.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Enables lifecycle/start-date fields in the UI and requests the User-LifeCycleInfo.ReadWrite.All scope." }
+          }
+        },
+        "retry": {
+          "type": "object",
+          "description": "Retry with exponential backoff for transient Microsoft Graph failures (HTTP 408, 425, 429, 5xx and throttling error codes). Retry-After is honoured when sent by Graph.",
+          "properties": {
+            "maxAttempts": { "type": "integer", "minimum": 1, "maximum": 10, "default": 4, "description": "Maximum attempts per Graph request, including the first." },
+            "baseDelayMs": { "type": "integer", "minimum": 0, "maximum": 60000, "default": 500, "description": "Base delay before the first retry in milliseconds; doubles per attempt." },
+            "maxDelayMs": { "type": "integer", "minimum": 0, "maximum": 300000, "default": 30000, "description": "Upper limit for computed backoff delays in milliseconds." }
+          }
+        },
+        "copyAccess": {
+          "type": "object",
+          "description": "Copy group memberships and direct licenses from a colleague at run time.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Enables the Copy access from colleague field." },
+            "excludeGroupKeys": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": [],
+              "description": "Group keys never copied from a colleague. Each key must exist in the groups catalog. Dynamic, synced, role-assignable and hidden group-assigned licenses are also skipped with a warning."
+            }
+          }
+        },
+        "approval": {
+          "type": "object",
+          "description": "Approval and ticket hand-off. The plan can always be exported to a text file.",
+          "properties": {
+            "requireTicket": { "type": "boolean", "default": false, "description": "Require a ticket or approval reference before creation (plan and worker both enforce it)." },
+            "webhook": {
+              "type": "object",
+              "description": "Optional webhook for approval hand-off. Never includes passwords or TAP values, and the URL is never logged.",
+              "properties": {
+                "enabled": { "type": "boolean", "default": false, "description": "Post onboarding.requested before creation and onboarding.completed / onboarding.created_with_warnings / onboarding.failed after it." },
+                "url": { "type": "string", "pattern": "^https?://", "description": "Absolute http(s) URL that receives the JSON event payload." },
+                "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 60, "default": 10, "description": "Webhook request timeout." },
+                "blockOnFailure": { "type": "boolean", "default": false, "description": "When true, a failed onboarding.requested pre-flight webhook aborts creation before anything is created." },
+                "includePlan": { "type": "boolean", "default": true, "description": "Include the plan text in webhook payloads." }
+              }
+            }
+          }
+        },
+        "hideGroupAssignedLicenses": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, licenses whose SKU is assigned to a resolved tenant group are hidden from direct license selection in the app."
+        },
+        "contractor": {
+          "type": "object",
+          "description": "Contractor mode. When the Contractor checkbox is selected, excluded groups (for example All Staff) are removed and extra contractor-only groups are added.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true, "description": "Enables the Contractor checkbox and group substitution rules." },
+            "excludeGroupKeys": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": [],
+              "description": "Group keys removed from the selection when Contractor mode is selected. Each key must exist in the groups catalog."
+            },
+            "extraGroupKeys": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": [],
+              "description": "Group keys added to the selection when Contractor mode is selected. Each key must exist in the groups catalog."
+            }
+          }
+        }
       }
     },
     "safety": {

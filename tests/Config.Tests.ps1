@@ -149,15 +149,17 @@ Describe 'Configuration validation' {
         $joined | Should -Match 'safety.maxCreatesPerSession must be an integer between 0 and 1000'
     }
 
-    It 'rejects catalogs that are empty while a requirement demands them' {
+    It 'accepts an empty optional licenses catalog because assignable licenses are derived from the tenant' {
         $noLicense = Get-OnboardTestConfig {
             param($c)
             $c.licenses = @()
             foreach ($d in $c.departments) { $d.licenseKeys = @() }
         }
-        $noLicense.Ok | Should -Be $false
-        ($noLicense.Errors -join ' ') | Should -Match 'requireLicense is true but the licenses catalog is empty'
+        $noLicense.Ok | Should -Be $true
+        @($noLicense.Config.licenses).Count | Should -Be 0
+    }
 
+    It 'rejects an empty groups catalog while requireAtLeastOneGroup is true' {
         $noGroup = Get-OnboardTestConfig {
             param($c)
             $c.groups = @()
@@ -185,6 +187,128 @@ Describe 'Configuration validation' {
         $result = Get-OnboardTestConfig { param($c) $c.username.formats[2].pattern = '{first}-{l}' }
         $result.Ok | Should -Be $true
         $result.Config.username.formats[2].pattern | Should -Be '{first}-{l}'
+    }
+
+    It 'normalises v1.1 logo, password, options and contractor settings from the sample' {
+        $result = ConvertTo-OnboardConfig -RawJson (Read-OnboardSampleConfigRaw)
+        $result.Ok | Should -Be $true
+        $result.Config.organization.logoPath | Should -Be ''
+        $result.Config.password.style | Should -Be 'memorable'
+        $result.Config.password.wordCount | Should -Be 4
+        $result.Config.password.separator | Should -Be '-'
+        $result.Config.options.permissionProfile | Should -Be 'provisioning'
+        $result.Config.options.hideGroupAssignedLicenses | Should -Be $false
+        $result.Config.options.contractor.enabled | Should -Be $true
+        (@($result.Config.options.contractor.excludeGroupKeys) -join ',') | Should -Be 'all-staff'
+        @($result.Config.options.contractor.extraGroupKeys).Count | Should -Be 0
+    }
+
+    It 'applies v1.1 defaults when the optional sections and fields are omitted' {
+        $result = Get-OnboardTestConfig {
+            param($c)
+            $c.organization.PSObject.Properties.Remove('logoPath')
+            $c.PSObject.Properties.Remove('options')
+            $c.password.PSObject.Properties.Remove('style')
+            $c.password.PSObject.Properties.Remove('wordCount')
+            $c.password.PSObject.Properties.Remove('separator')
+        }
+        $result.Ok | Should -Be $true
+        $result.Config.organization.logoPath | Should -Be ''
+        $result.Config.password.style | Should -Be 'memorable'
+        $result.Config.password.wordCount | Should -Be 4
+        $result.Config.password.separator | Should -Be '-'
+        $result.Config.options.permissionProfile | Should -Be 'provisioning'
+        $result.Config.options.hideGroupAssignedLicenses | Should -Be $false
+        $result.Config.options.contractor.enabled | Should -Be $true
+        @($result.Config.options.contractor.excludeGroupKeys).Count | Should -Be 0
+        @($result.Config.options.contractor.extraGroupKeys).Count | Should -Be 0
+    }
+
+    It 'accepts supported logo extensions and rejects unsupported logo file types' {
+        foreach ($logo in @('logo.png', 'assets\\brand.jpg', '/brand/logo.JPEG', 'C:\\Brand\\mark.gif')) {
+            $ok = Get-OnboardTestConfig { param($c) $c.organization.logoPath = $logo }
+            $ok.Ok | Should -Be $true
+            $ok.Config.organization.logoPath | Should -Be $logo
+        }
+        $bad = Get-OnboardTestConfig { param($c) $c.organization.logoPath = 'brand.bmp' }
+        $bad.Ok | Should -Be $false
+        ($bad.Errors -join ' ') | Should -Match 'organization\.logoPath must be a \.jpg, \.jpeg, \.png or \.gif image file'
+    }
+
+    It 'accepts valid password styles, word counts and separators' {
+        foreach ($style in @('memorable', 'random')) {
+            $r = Get-OnboardTestConfig { param($c) $c.password.style = $style }
+            $r.Ok | Should -Be $true
+            $r.Config.password.style | Should -Be $style
+        }
+        foreach ($wc in @(3, 8)) {
+            $r = Get-OnboardTestConfig { param($c) $c.password.wordCount = $wc }
+            $r.Ok | Should -Be $true
+            $r.Config.password.wordCount | Should -Be $wc
+        }
+        foreach ($sep in @(',', '-', '.')) {
+            $r = Get-OnboardTestConfig { param($c) $c.password.separator = $sep }
+            $r.Ok | Should -Be $true
+            $r.Config.password.separator | Should -Be $sep
+        }
+    }
+
+    It 'rejects invalid password styles, word counts and separators' {
+        $result = Get-OnboardTestConfig {
+            param($c)
+            $c.password.style = 'pin'
+            $c.password.wordCount = 9
+            $c.password.separator = ';'
+        }
+        $result.Ok | Should -Be $false
+        $joined = ($result.Errors -join ' ')
+        $joined | Should -Match "password\.style must be 'memorable' or 'random'"
+        $joined | Should -Match 'password\.wordCount must be an integer between 3 and 8'
+        $joined | Should -Match 'password\.separator must be one of: comma \(,\), dash \(-\) or dot \(\.\)'
+
+        $tooFew = Get-OnboardTestConfig { param($c) $c.password.wordCount = 2 }
+        $tooFew.Ok | Should -Be $false
+        ($tooFew.Errors -join ' ') | Should -Match 'password\.wordCount must be an integer between 3 and 8'
+    }
+
+    It 'validates permission profile, hidden license flag and contractor group options' {
+        $ok = Get-OnboardTestConfig {
+            param($c)
+            $c.options.permissionProfile = 'readonly'
+            $c.options.hideGroupAssignedLicenses = $true
+            $c.options.contractor.enabled = $false
+            $c.options.contractor.excludeGroupKeys = @('all-staff')
+            $c.options.contractor.extraGroupKeys = @('it-team')
+        }
+        $ok.Ok | Should -Be $true
+        $ok.Config.options.permissionProfile | Should -Be 'readonly'
+        $ok.Config.options.hideGroupAssignedLicenses | Should -Be $true
+        $ok.Config.options.contractor.enabled | Should -Be $false
+        (@($ok.Config.options.contractor.extraGroupKeys) -join ',') | Should -Be 'it-team'
+
+        $badProfile = Get-OnboardTestConfig { param($c) $c.options.permissionProfile = 'write' }
+        $badProfile.Ok | Should -Be $false
+        ($badProfile.Errors -join ' ') | Should -Match "options\.permissionProfile must be 'provisioning' or 'readonly'"
+
+        $single = Get-OnboardTestConfig { param($c) $c.options.contractor.excludeGroupKeys = @('all-staff') }
+        $single.Ok | Should -Be $true
+        (@($single.Config.options.contractor.excludeGroupKeys) -join ',') | Should -Be 'all-staff'
+
+        $badShape = Get-OnboardTestConfig { param($c) $c.options.contractor.excludeGroupKeys = 'all-staff' }
+        $badShape.Ok | Should -Be $false
+        ($badShape.Errors -join ' ') | Should -Match 'options\.contractor\.excludeGroupKeys must be an array of group keys'
+
+        $badExtra = Get-OnboardTestConfig { param($c) $c.options.contractor.extraGroupKeys = @('ghost-group') }
+        $badExtra.Ok | Should -Be $false
+        ($badExtra.Errors -join ' ') | Should -Match "options\.contractor\.extraGroupKeys references unknown group key 'ghost-group'"
+
+        $badExclude = Get-OnboardTestConfig { param($c) $c.options.contractor.excludeGroupKeys = @('ghost-group') }
+        $badExclude.Ok | Should -Be $false
+        ($badExclude.Errors -join ' ') | Should -Match "options\.contractor\.excludeGroupKeys references unknown group key 'ghost-group'"
+
+        $badObj = Get-OnboardTestConfig { param($c) $c.options.contractor = 'yes' }
+        $badObj.Ok | Should -Be $false
+        ($badObj.Errors -join ' ') | Should -Match 'options\.contractor must be a JSON object'
     }
 }
 

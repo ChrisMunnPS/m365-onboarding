@@ -9,7 +9,8 @@
       "contoso.onmicrosoft.com"
     ],
     "defaultUsageLocation": "US",
-    "defaultLanguage": "en-US"
+    "defaultLanguage": "en-US",
+    "logoPath": ""
   },
   "username": {
     "maxLength": 64,
@@ -191,7 +192,46 @@
   },
   "password": {
     "length": 16,
+    "style": "memorable",
+    "wordCount": 4,
+    "separator": "-",
     "requireChangeNextSignIn": true
+  },
+  "options": {
+    "permissionProfile": "provisioning",
+    "hideGroupAssignedLicenses": false,
+    "contractor": {
+      "enabled": true,
+      "excludeGroupKeys": ["all-staff"],
+      "extraGroupKeys": []
+    },
+    "temporaryAccessPass": {
+      "enabled": true,
+      "defaultLifetimeMinutes": 60,
+      "defaultOneTimeUse": true
+    },
+    "lifecycle": {
+      "enabled": true
+    },
+    "retry": {
+      "maxAttempts": 4,
+      "baseDelayMs": 500,
+      "maxDelayMs": 30000
+    },
+    "copyAccess": {
+      "enabled": true,
+      "excludeGroupKeys": []
+    },
+    "approval": {
+      "requireTicket": false,
+      "webhook": {
+        "enabled": false,
+        "url": "",
+        "timeoutSeconds": 10,
+        "blockOnFailure": false,
+        "includePlan": true
+      }
+    }
   },
   "safety": {
     "dryRunDefault": true,

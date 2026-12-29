@@ -1,12 +1,12 @@
 # Microsoft 365 User Onboarding GUI
 
-![Version](https://img.shields.io/badge/version-1.0.0-0078D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.0-0078D4?style=flat-square)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?style=flat-square&logo=powershell&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20(WPF)-0F2942?style=flat-square&logo=windows&logoColor=white)
 ![Posture](https://img.shields.io/badge/posture-Dry--Run%20Default%20%7C%20Least%20Privilege-0E7A0D?style=flat-square)
 ![Microsoft Graph](https://img.shields.io/badge/Microsoft%20Graph-v1.0-0078D4?style=flat-square&logo=microsoft&logoColor=white)
 
-**Version:** `1.0.0` &nbsp;|&nbsp; **Release Date:** `2026-12-25` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
+**Version:** `1.2.0` &nbsp;|&nbsp; **Release Date:** `2026-12-28` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
 
 ---
 
@@ -20,10 +20,14 @@ The operator enters the new starter's first and last name, confirms the departme
 
 - **Consistent onboarding, every time:** Departments and locations in the config define the exact title list, license bundle and group memberships, so the helpdesk does not need to remember per-team rules.
 - **Safe by construction:** Dry run is the default. Live creation needs an explicit confirmation dialog and, when configured, the exact UPN typed by the operator. The worker re-validates the request and re-checks identity collisions immediately before creating anything.
-- **Least privilege:** Delegated Microsoft Graph scopes are computed from the configuration. License and group write scopes are only requested when the configuration actually contains licenses or groups.
-- **No secrets leaked:** Temporary passwords use a cryptographic random generator, are never written to logs, JSON summaries, settings or configuration, and are cleared from the clipboard after 60 seconds, on reset and on exit.
-- **Audit-ready:** Every run writes a timestamped session log and, when enabled, a structured JSON summary with the validated request, steps, errors and warnings - without the password.
-- **Tested offline:** A Pester 5+ suite exercises configuration validation, username generation and collision handling, password policy, plan validation, and complete dry-run and live creation flows against a mocked Microsoft Graph layer.
+- **Tenant-derived licenses:** assignable licences are read from the connected tenant's `subscribedSkus` instead of a hard-coded list. `onboarding.config.json` optionally supplies friendly keys, names and `disabledPlans`; extra assignable tenant SKUs appear automatically and departments can preselect by SKU part number.
+- **Least privilege with clear readiness:** Delegated Microsoft Graph scopes are computed from the configuration and permission profile. License assignment is always requested for provisioning; group membership, Temporary Access Pass and lifecycle attribute scopes are requested only when the related feature is enabled or configured. A read-only profile requests only `User.Read`, `User.Read.All`, `Group.Read.All` and `Organization.Read.All`. The GUI shows per-operation readiness so the operator can see exactly which step (create user, licence assignment, group membership, manager assignment, Temporary Access Pass, lifecycle attributes or verification) is blocked and why.
+- **Tier 1 onboarding features:** CSV bulk onboarding (one row per new starter, processed sequentially), Temporary Access Pass instead of a password, lifecycle and start-date attributes, copy access from a colleague, optional approval ticket and webhook hand-off, exportable plan text, automatic retry with exponential backoff and `Retry-After`, and **Resume failed steps** that re-runs only failed post-create steps. A prominent **GitHub repository** button is available in the header.
+- **Advisory role detection:** On connect the tool inspects direct directory roles, group-based roles, PIM eligible vs active roles, administrative-unit scoped assignments, role-assignable groups and custom roles, then greys out the sections the operator cannot use. Detection is advisory only - Microsoft Graph server-side authorisation remains the source of truth.
+- **No secrets leaked:** Temporary passwords use a cryptographic random generator - memorable word-based passwords by default (for example `Amber-River-Copper-Meadow7`) or classic random four-class passwords when configured. Values are never written to logs, JSON summaries, settings or configuration, and are cleared from the clipboard after 60 seconds, on reset and on exit.
+- **Audit-ready:** Every run writes a timestamped session log named `<username>_onboarding_<dateformat>_<time>.log` (for example `jdoe_onboarding_25122026_0231.log` in en-GB) and, when enabled, a structured JSON summary with the validated request, steps, errors and warnings - without the password. The log folder can be changed from the toolbar and is remembered.
+- **Partial-success clarity:** User creation, manager assignment, licence assignment, group membership and verification are reported as distinct steps with the Microsoft Graph error code and a remediation hint when a step fails. The created account is never deleted automatically.
+- **Tested offline:** A Pester 5+ suite exercises configuration validation, username generation and collision handling, password policy, memorable and configured passwords, plan validation, permission profiles and per-operation readiness, role detection, contractor groups, hidden group-assigned licences, tenant-derived license catalogs, URI normalization and retry/backoff, Temporary Access Pass, lifecycle attributes, copy access, resume, webhooks, CSV bulk conversion, Graph error extraction, and complete dry-run and live creation flows against a mocked Microsoft Graph layer.
 
 ### At-a-Glance Capabilities
 
@@ -35,7 +39,21 @@ The operator enters the new starter's first and last name, confirms the departme
 | Seat availability and group resolution checks | Problems surface before the user exists |
 | Manager search by display name, UPN or email | Correct reporting line without leaving the tool |
 | Dry-run mode and typed UPN confirmation | Safe operator experience for high-impact writes |
-| Partial-failure reporting without auto-delete | No surprising destructive cleanup |
+| Partial-failure reporting with Graph error codes and remediation, without auto-delete | No surprising destructive cleanup; operators know exactly what failed and how to fix it |
+| Per-operation permission readiness and advisory role detection | Sections the operator cannot use are greyed out; blocked steps are named before execution |
+| Permission profiles (`provisioning` / `readonly`) | Run the tool with the least scopes needed for the task |
+| Memorable word-based passwords (default) or random four-class passwords | Passwords users can actually type, still policy-compliant |
+| Contractor mode and hidden group-assigned licences | Correct group membership and licence selection for contractors |
+| Configurable company logo (jpg, png, gif) | Branded onboarding screen |
+| Regional log file naming and changeable log folder | Easy-to-find audit files named `<username>_onboarding_<dateformat>_<time>.log` |
+| Tenant-derived licence catalog | Works with whatever licences the connected tenant actually has, with no hard-coded catalog to maintain |
+| Temporary Access Pass (TAP) | Passwordless onboarding with a one-time pass shown once and never saved |
+| Lifecycle and start-date attributes | Employee ID, type, hire/leave dates, mobile, other emails and address-list visibility written after creation |
+| Copy access from a colleague | Reuses a colleague's configured group memberships and direct licences at run time |
+| CSV bulk onboarding | Onboard many starters from `onboarding-template.csv` with per-row results |
+| Retry with backoff and Resume failed steps | Handles throttling/transient Graph errors and re-runs only the failed follow-up steps |
+| Approval ticket, plan export and webhook hand-off | Fits change-control and approval workflows without exposing secrets |
+| Prominent GitHub repository link | One click to the project page from the header and Help tab |
 | Password-free logs and JSON run summaries | Auditable without credential exposure |
 | `-CheckConfig` and `-ValidateOnly` switches | Safe configuration changes and CI/build validation |
 
@@ -64,10 +82,11 @@ The operator enters the new starter's first and last name, confirms the departme
 | File | Purpose |
 |------|---------|
 | `M365-Onboarding-GUI.ps1` | The complete application: configuration loader/validator, pure planning and password functions, background worker Graph functions, embedded WPF XAML and UI event wiring. |
-| `onboarding.config.json` | Sample Contoso configuration - replace the organization, domains, locations, departments, licenses and groups with your own tenant values. |
+| `onboarding.config.json` | Sample Contoso configuration - replace the organization, domains, locations, departments, licenses and groups with your own tenant values. The `licenses` block is an optional friendly mapping; assignable licenses are derived from the connected tenant. |
 | `onboarding-config.schema.json` | JSON Schema (draft-07) for editor autocomplete and inline validation. The application validates the config itself and does not require the schema file at runtime. |
+| `onboarding-template.csv` | Column template for **Import CSV** bulk onboarding (one row per user; unused columns may be blank). |
 | `tests/` | Pester 5+ test suite (`Common.ps1` loads production functions from the application script via the PowerShell AST; no GUI is shown). |
-| `VERSION` | Authoritative semantic version (`1.0.0`). |
+| `VERSION` | Authoritative semantic version (`1.2.0`). |
 | `CHANGELOG.md` | Release history in Keep a Changelog format. |
 | `.gitignore` | Keeps generated logs, JSON run summaries, exports, local overrides and secrets out of source control. |
 
@@ -75,9 +94,9 @@ Generated at runtime (not in source control):
 
 | Output | Location |
 |--------|----------|
-| Session log | `<LogDirectory>\M365Onboarding_yyyyMMdd_HHmmss.log` (default `<script folder>\Logs`) |
+| Session log | `<LogDirectory>\<username>_onboarding_<dateformat>_<time>.log` (default `<script folder>\Logs`; UK example `jdoe_onboarding_25122026_0231.log`) |
 | JSON run summary | `<LogDirectory>\OnboardingRun_<yyyyMMdd_HHmmss>_<user>_<run>.json` (when `logging.writeJsonSummary` is true) |
-| UI preferences | `%APPDATA%\M365Onboarding\settings.json` (configuration path and log folder only) |
+| UI preferences | `%APPDATA%\M365Onboarding\settings.json` (configuration path, log folder and optional logo path only) |
 
 ---
 
@@ -102,14 +121,21 @@ Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
 ## Security Architecture & Controls
 
 - **Configuration is data, not code.** `onboarding.config.json` is parsed with `ConvertFrom-Json` into normalized hashtables and validated. Nothing from the file is ever executed, dot-sourced or passed through the PowerShell parser as script.
-- **Least-privilege scopes computed from config.** `User.Read`, `User.ReadWrite.All` and `Directory.Read.All` are always requested. `LicenseAssignment.ReadWrite.All` is requested only when the license catalog is non-empty, and `GroupMember.ReadWrite.All` only when the group catalog is non-empty. If the config later adds licenses or groups, the tool warns that a Disconnect/Connect is required to request the new scopes.
+- **Least-privilege scopes computed from config and profile.** Under the default `provisioning` profile, `User.Read`, `User.ReadWrite.All`, `Directory.Read.All` and `LicenseAssignment.ReadWrite.All` are always requested (assignable licences are discovered from the tenant); `GroupMember.ReadWrite.All` is requested only when the group catalog is non-empty, `UserAuthenticationMethod.ReadWrite.All` only when `options.temporaryAccessPass.enabled` is true, and `User-LifeCycleInfo.ReadWrite.All` only when `options.lifecycle.enabled` is true. Under `readonly`, only `User.Read`, `User.Read.All`, `Group.Read.All` and `Organization.Read.All` are requested and every write operation is blocked. If the config later adds groups or toggles TAP/lifecycle, the tool warns that a Disconnect/Connect is required to request the new scopes.
+- **Per-operation readiness.** Each workflow operation (create user, assign manager, assign licence, add group membership, create Temporary Access Pass, write lifecycle attributes, verify account) is mapped to the delegated scopes it needs. The GUI shows whether each operation is allowed, which scope or profile blocks it and how to remediate, and the plan adds blocking errors only for operations the plan actually uses.
+- **Tenant-derived licences.** The licence list is built from the tenant's `subscribedSkus` after connect. Only enabled subscriptions with a SKU id that apply to users (or have no `AppliesTo` restriction) are assignable; config entries that are missing, disabled or not user-applicable are shown disabled with the reason.
+- **Secrets in new features.** Temporary Access Pass values are returned only on the run result object, shown once in the result dialog, and excluded from logs, JSON summaries and webhook payloads. Webhook URLs are never logged. Copy access only reads the colleague's memberships and licences and skips hidden, excluded, dynamic, role-assignable and on-premises-synced groups with warnings.
+- **Resilient Microsoft Graph calls.** Every Graph request goes through `Invoke-OnboardGraphRequest`, which normalizes the URI to an absolute versioned URL (`https://graph.microsoft.com/v1.0/...` or `/beta/...`) and retries transient failures (HTTP 408, 425, 429, 5xx and throttling/transient error codes) with exponential backoff, honouring `Retry-After` and the `options.retry` limits.
+- **Role detection is advisory.** On connect the tool reads active directory roles (direct and PIM-activated), PIM-eligible roles, group-based and role-assignable group assignments, administrative-unit scoped assignments and custom administrative roles. Sections the operator cannot manage according to the detected roles are greyed out with an explanation; detection never grants access and Microsoft Graph still enforces authorisation server-side. If role information cannot be read, all sections stay enabled and the result is marked inconclusive.
 - **Dry run by default.** `safety.dryRunDefault` controls the initial state of the dry-run checkbox and the worker enforces the request's `DryRun` flag. A dry run performs validation and a read-only collision check (`GET /users`) and makes no Graph writes.
 - **Explicit confirmation for live writes.** Live creation opens a confirmation dialog showing the plan. When `safety.requireTypedConfirmation` is true, the operator must type the exact UPN (case-sensitive) before the request is sent.
 - **Defense in depth in the worker.** Before creating anything, the worker re-validates the request against the loaded configuration and tenant cache: Graph connection, tenant inventory, required scopes, domain allow-list and verified domains, name and job title lengths, department/location IDs and their derived values (never trusting client-supplied text for office, company or language), reserved names, password policy, license/group keys, seat availability, dynamic/group resolution state, manager presence when required, session cap, typed confirmation, and a fresh exact UPN/mailNickname collision query.
-- **No automatic cleanup.** If a step fails after the user was created (manager, license, group membership or verification), the run is reported as `CreatedWithWarnings` with clear guidance and the account is **never deleted automatically**.
+- **No automatic cleanup.** If a step fails after the user was created (manager, license, group membership or verification), the run is reported as `CreatedWithWarnings` with distinct step labels (`User created successfully`, `Manager assignment failed`, `License assignment failed`, `Group membership failed`, `Verification failed`), the Microsoft Graph error code and a remediation hint, and the account is **never deleted automatically**.
+- **Contractor mode.** When the operator ticks **Contractor**, groups listed in `options.contractor.excludeGroupKeys` (for example `all-staff`) are removed from the selection and groups in `options.contractor.extraGroupKeys` are added; department defaults are re-applied with the contractor rules. `options.hideGroupAssignedLicenses` hides licences that are already assigned through group membership so only direct assignments are shown and requested.
 - **Reset gate between users.** After a live creation (`Created` or `CreatedWithWarnings`), the plan is blocked and the create button reads `User created` until the operator selects **Start next user**. After a failed live creation, the username check is cleared and re-run so collisions created in the meantime are detected.
-- **Passwords are secrets.** Passwords are generated with `System.Security.Cryptography.RandomNumberGenerator` using rejection sampling, contain all four character classes and avoid ambiguous characters (`O`, `0`, `I`, `l`, `1`). They are never written to logs, JSON summaries, settings or configuration. Copying to the clipboard starts a 60-second auto-clear timer that only clears the clipboard if it still contains the copied value. Passwords are cleared on **Start next user** and when the window closes.
-- **No credential or token storage.** `%APPDATA%\M365Onboarding\settings.json` stores only the last configuration path and log folder.
+- **Passwords are secrets.** Memorable passwords combine CSPRNG-selected dictionary words with separators (`-`, `,` or `.`), an uppercase letter and at least one digit; random passwords use `System.Security.Cryptography.RandomNumberGenerator` with rejection sampling, all four character classes and no ambiguous characters (`O`, `0`, `I`, `l`, `1`). Passwords are never written to logs, JSON summaries, settings or configuration. Copying to the clipboard starts a 60-second auto-clear timer that only clears the clipboard if it still contains the copied value. Passwords are cleared on **Start next user** and when the window closes.
+- **No credential or token storage.** `%APPDATA%\M365Onboarding\settings.json` stores only the last configuration path, log folder and optional logo path.
+- **Graph error details without secrets.** Error reporting extracts the Graph error code and HTTP status from error details and maps them to deterministic remediation text; only the Graph message and code are shown, never access tokens or passwords.
 - **Execution policy respected.** The STA relaunch does not pass `-ExecutionPolicy Bypass`; the caller's policy is preserved.
 - **Input hardening.** Domain names, id patterns, GUIDs, ISO two-letter usage location codes, integer ranges, and JSON object/array shapes are validated. Duplicate license SKUs, duplicate keys, unknown department references and impossible requirement/catalog combinations are rejected.
 - **Safe logging.** The Graph query used for the exact identity check escapes single quotes. The log and summary writers are best-effort and report write failures as warnings rather than crashing a successful run.
@@ -118,28 +144,69 @@ Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
 
 ## Permissions (Least Privilege)
 
-### Delegated Microsoft Graph Scopes
+### Permission Profiles
+
+`options.permissionProfile` selects how much the tool requests and allows:
+
+| Profile | Scopes Requested | Behaviour |
+|---------|------------------|-----------|
+| `provisioning` (default) | `User.Read`, `User.ReadWrite.All`, `Directory.Read.All`, `LicenseAssignment.ReadWrite.All`, plus `GroupMember.ReadWrite.All` when `groups` is non-empty, `UserAuthenticationMethod.ReadWrite.All` when `options.temporaryAccessPass.enabled` is true and `User-LifeCycleInfo.ReadWrite.All` when `options.lifecycle.enabled` is true | Full dry-run and live creation workflow, including TAP, lifecycle attributes, copy access and CSV bulk onboarding. |
+| `readonly` | `User.Read`, `User.Read.All`, `Group.Read.All`, `Organization.Read.All` | Runs plan validation, username checks and dry runs only; every write operation is blocked in the plan, in the permission readiness panel and in the worker before any Graph call. |
+
+### Delegated Microsoft Graph Scopes (provisioning profile)
 
 | Scope | When Requested | Purpose |
 |-------|----------------|---------|
 | `User.Read` | Always | Identify the signed-in operator. |
 | `User.ReadWrite.All` | Always | Create the user, set profile fields and manager, verify the account, and check for existing identities. |
 | `Directory.Read.All` | Always | Read verified domains, organization details, subscribed SKUs, configured groups and directory role assignments. |
-| `LicenseAssignment.ReadWrite.All` | Only when `licenses` is non-empty | Assign the configured license bundles to the new user. |
+| `LicenseAssignment.ReadWrite.All` | Always (provisioning) | Assign tenant-derived licence bundles (and copy licences) to the new user. |
 | `GroupMember.ReadWrite.All` | Only when `groups` is non-empty | Add the new user to the configured security/Microsoft 365 groups. |
+| `UserAuthenticationMethod.ReadWrite.All` | Only when `options.temporaryAccessPass.enabled` is true (default) | Create a Temporary Access Pass for the new user. |
+| `User-LifeCycleInfo.ReadWrite.All` | Only when `options.lifecycle.enabled` is true (default) | Write employee lifecycle and start-date attributes (employee ID/type, hire/leave dates, etc.). |
 
 > **Note:** `GroupMember.ReadWrite.All` is the exact delegated scope name requested by the tool for adding group members.
 
-### Entra ID Directory Roles
+### Per-Operation Permission Readiness
 
-The signed-in operator also needs suitable directory role assignments in the target tenant - for example:
+Each operation is mapped to the scopes it needs, and the permissions card in the **New User** tab lists the result for all seven operations:
 
+| Operation | Scopes Needed (provisioning) | Blocked When |
+|-----------|------------------------------|--------------|
+| Create user account | `User.ReadWrite.All` (plus `User.Read.All` under `readonly`) | Not connected, missing scope, or `readonly` profile. |
+| Assign manager | `User.ReadWrite.All` | Not connected, missing scope, or `readonly` profile. |
+| Assign licenses | `LicenseAssignment.ReadWrite.All` | Not connected, missing scope, or `readonly` profile. |
+| Add group memberships | `GroupMember.ReadWrite.All` (only when `groups` is non-empty) | Not connected, missing scope, or `readonly` profile. No scope is needed when no groups are configured. |
+| Create Temporary Access Pass | `UserAuthenticationMethod.ReadWrite.All` (only when TAP is enabled) | Not connected, missing scope, or `readonly` profile. |
+| Write lifecycle attributes | `User.ReadWrite.All` plus `User-LifeCycleInfo.ReadWrite.All` (when lifecycle is enabled) | Not connected, missing scope, or `readonly` profile. |
+| Verify created account | `User.ReadWrite.All` (plus `User.Read.All` under `readonly`) | Not connected, missing scope, or `readonly` profile. |
+
+The readiness panel explains exactly which operation is blocked (for example *Assign licenses - missing required delegated scope(s): LicenseAssignment.ReadWrite.All*) and what to do: select **Disconnect**, then **Connect** again so the new scopes are requested, or change `options.permissionProfile` to `"provisioning"` in the configuration. In the plan preview, read-only blocking errors are only added for operations the current plan actually uses.
+
+### Entra ID Directory Roles (Advisory Detection)
+
+The signed-in operator also needs suitable Entra ID directory role assignments in the target tenant - for example:
+
+- **Global Administrator** - all capabilities.
 - **User Administrator** - create users, set profile attributes and manager.
 - **License Administrator** - assign licenses.
 - **Groups Administrator** - add group members.
 - Custom roles with equivalent permissions may also work.
 
-The tool reads the operator's directory role names on connect and shows them in **Help & Permissions**. The exact role names are informational; the Graph call itself still requires the delegated scope and the underlying permission.
+On connect the tool collects evidence from active directory role assignments (including PIM-activated roles), PIM-eligible roles, roles assigned through role-assignable groups, administrative-unit scoped assignments and custom administrative roles. Capabilities are then derived per section:
+
+| Detected Evidence | User / profile / manager sections | License section | Group section |
+|-------------------|----------------------------------|-----------------|---------------|
+| Global Administrator active | Enabled | Enabled | Enabled |
+| User Administrator active | Enabled | Greyed out | Greyed out |
+| License Administrator active | Greyed out | Enabled | Greyed out |
+| Groups Administrator active | Greyed out | Greyed out | Enabled |
+| Only PIM-eligible roles (not activated) | Greyed out with a note to activate the role in PIM | Greyed out | Greyed out |
+| Custom directory role present | Enabled, result marked inconclusive | Enabled | Enabled |
+| No role information / not connected | Enabled, result marked inconclusive | Enabled | Enabled |
+| `readonly` permission profile | Greyed out | Greyed out | Greyed out |
+
+Detected roles are shown in **Help & Permissions**. Detection is **advisory only** - it never grants access, it explains why a section is greyed out, and Microsoft Graph still enforces authorisation server-side. Administrative-unit scoping and role-assignable group membership are reported as notes because their effect depends on the target objects.
 
 ### Authentication Flow
 
@@ -184,24 +251,33 @@ pwsh -File .\M365-Onboarding-GUI.ps1 -CheckConfig -ConfigPath .\onboarding.confi
 
 ### Header
 
-- Displays tool name, version, operator/tenant line, and the configuration and Graph status cards.
+- Displays tool name, version, a **GitHub repository** button that opens `https://github.com/ChrisMunnPS/m365-onboarding` in the default browser, and an optional company logo (from the saved logo path, or `organization.logoPath` resolved relative to the configuration file). Supported formats: `.jpg`, `.jpeg`, `.png` and `.gif`.
+- Operator/tenant line, and the configuration and Graph status cards.
 - **Tenant ID (optional)** input, **Reload config** button, and **Connect** / **Disconnect** button.
-- A configuration card shows a short criteria summary (organization, domains, counts, safety settings, required scopes) and the loaded configuration path. **Reload config** re-reads the file; an invalid reload keeps the previous valid configuration active and logs the errors.
+- A configuration card shows a short criteria summary (organization, domains, counts, safety settings, permission profile, required scopes) and the loaded configuration path. **Reload config** re-reads the file; an invalid reload keeps the previous valid configuration active and logs the errors.
+- **Logo** card: **Choose...** picks a jpg/png/gif file and remembers it; **Clear** removes it. The remembered logo takes precedence over the configured logo.
 
-### New User Tab
+### New User Tab (single screen, no outer scrolling)
+
+The main options are all visible on one compact three-column screen (1520x1000 default, minimum 1280x860):
 
 1. **Name and username** - enter first and last name. The display name is auto-generated as `First Last` (editable). The username panel previews the candidate and checks availability in Entra ID automatically after a short debounce. **Username format** offers `Auto` (all enabled formats in priority order, then numeric suffixes) or a specific configured format. **Domain** lists `organization.allowedDomains`.
-2. **Role and location** - select **Department** and **Location**. Selecting a department seeds the job title list (editable, with suggestions), usage location, default licenses and default groups. Selecting a location fills usage location, office, company, preferred language and address. The location's usage location is used automatically when no explicit usage location is chosen.
+2. **Role and location** - select **Department** and **Location**. Selecting a department seeds the job title list (editable, with suggestions), usage location, default licenses (by `licenseKeys` and `licenseSkuPartNumbers`) and default groups. Selecting a location fills usage location, office, company, preferred language and address. The location's usage location is used automatically when no explicit usage location is chosen.
 3. **Manager** - type two or more characters and click **Search** (or wait for the debounce) to search by display name, UPN or email. Pick a result. Guests produce a warning; disabled managers block the plan. Clear the selection with **Clear**.
-4. **Licenses and groups** - checkbox lists built from the configuration, pre-selected from the department. Each license shows live seat availability from the connected tenant; each group shows its resolution state (resolved, dynamic, unresolved, synced, or name mismatch).
-5. **Account and temporary password** - a generated password is shown in a read-only field with **Copy** and **Regenerate**; or enable **Use a custom temporary password** and enter/confirm one. Toggles control **Require password change at first sign-in** and **Create the account enabled**.
-6. **Validation and execution plan** - live plan preview with blocking issues, warnings, identity, access and steps. **Read / review plan** opens a larger dialog with the full plan. The footer contains **Dry run (no changes to the tenant)**, **Start next user**, **Create user** / **Run dry run** (becomes **User created** after a live creation until reset), and **Open log folder**.
+4. **Lifecycle and start-date attributes (optional)** - **Employee ID**, **Employee type**, **Hire date** (yyyy-MM-dd), **Leave date**, **Mobile phone**, **Other email addresses** (comma, semicolon or pipe separated, up to 20) and **Show in global address list**. The card is hidden when `options.lifecycle.enabled` is false. Values are written with a PATCH after creation.
+5. **Copy access and approval** - **Copy access from colleague (UPN)** copies that colleague's configured group memberships and direct licences at run time (including during dry run); **Ticket / approval reference** records the change/approval ticket (required when `options.approval.requireTicket` is true).
+6. **Licenses and groups** - licence checkboxes are derived from the connected tenant's subscribed SKUs (see [Tenant-derived licences](#licenses)), with friendly names from the optional config mapping, live seat availability, and disabled entries with a reason when a configured SKU is missing, disabled or not user-applicable. Group checkboxes show each group's resolution state (resolved, dynamic, unresolved, synced, or name mismatch). When `options.hideGroupAssignedLicenses` is true, licences already assigned through group membership are hidden from the list and explained in the plan. Tick **Contractor** to remove the groups in `options.contractor.excludeGroupKeys` (for example `All Staff`) and add the groups in `options.contractor.extraGroupKeys`; the contractor state is sent to the worker and recorded in the request and summary.
+7. **Account and temporary password** - a generated password is shown in a read-only field with **Copy** and **Regenerate**. **Password style** (`Memorable` or `Random`) and **Separator** (`,` `-` `.`) regenerate the password when changed unless a custom password is selected. Enable **Use a custom temporary password** to enter/confirm one. Tick **Use a Temporary Access Pass instead of a password** to create the user without a password and issue a TAP after creation (lifetime 10-480 minutes, default 60, and **One-time use** default on); the pass value is shown once in the result. Toggles control **Require password change at first sign-in** and **Create the account enabled**.
+8. **Permissions and plan** - the permissions card shows the permission profile, advisory detected roles and the seven-operation readiness list; sections the operator cannot use are greyed out. The plan card shows a compact preview with counts, blocking issues and warnings; **Review plan** opens a larger dialog with the full plan, **Export plan** saves it as a text file for approval or a ticket. **Resume failed steps** re-runs only the failed follow-up steps of the last created user.
+9. **CSV bulk onboarding** - **Import CSV** loads `onboarding-template.csv`-shaped rows (required columns `FirstName` and `LastName`; other columns fall back to configuration defaults). **Run CSV** processes rows sequentially through the same validation, username generation, confirmation and worker pipeline in dry-run or live mode, showing a per-row results dialog and stopping at the session creation limit.
+10. **Activity log** - collapsed by default. Use **Show log** / **Hide log** to expand the live color-coded log panel. The full audit trail is always in the log file.
+11. **Footer** - **Dry run (no changes to the tenant)**, **Start next user**, **Change log folder**, **Open logs**, and **Create user** / **Run dry run** (becomes **User created** after a live creation until reset).
 
 ### Configuration and Help Tabs
 
 - **Configuration** - read-only view of the criteria summary and raw JSON currently loaded.
-- **Help & Permissions** - how the workflow operates, safety controls and secrets handling, required permissions, current session permissions, and troubleshooting quick reference.
-- **Activity Log (panel)** - live color-coded view of the same lines written to the session log. The full audit trail is always in the log file.
+- **Help & Permissions** - how the workflow operates, safety controls and secrets handling, required permissions and role guidance, current session permissions, and troubleshooting quick reference. The **About and links** card opens the GitHub repository (`https://github.com/ChrisMunnPS/m365-onboarding`), portfolio (`https://chrismunnps.github.io/`) and LinkedIn (`https://www.linkedin.com/in/chrismunn/`).
+- **Activity Log (panel)** - live color-coded view of the same lines written to the session log (on the New User tab, collapsed by default).
 
 ---
 
@@ -219,6 +295,7 @@ The configuration is JSON using `schemaVersion` `"1.0"`. Unknown properties are 
 | `allowedDomains` | Recommended | Array of valid domains offered in the Domain list. If empty, `defaultDomain` is used with a warning. |
 | `defaultUsageLocation` | Recommended | Two-letter code that must exist in `usageLocations`; defaults to the first default-marked usage location. |
 | `defaultLanguage` | No | Preferred language fallback (default `en-US`). |
+| `logoPath` | No | Optional company logo shown in the header: `.jpg`, `.jpeg`, `.png` or `.gif` (other extensions are rejected). Relative paths are resolved against the configuration file folder; an absolute path is used as-is. A logo chosen in the UI is remembered and takes precedence. Empty by default. |
 
 ### `usageLocations`
 
@@ -244,14 +321,16 @@ Array with at least one object:
 
 ### `licenses`
 
-Array of license bundle objects (may be empty when `requirements.requireLicense` is false):
+**Optional friendly mapping (since 1.2.0).** Assignable licences are always derived from the connected tenant's `/subscribedSkus`, so this array may be omitted or empty even when `requirements.requireLicense` is true. Entries here only add friendly keys, display names and disabled plans to matching tenant SKUs:
 
 | Field | Required | Notes |
 |-------|----------|-------|
 | `key` | Yes | Unique id used by department `licenseKeys` and the UI. |
-| `displayName` | Recommended | Friendly name shown in plans, logs and summaries. Defaults to the key when omitted. |
-| `skuPartNumber` | Yes | Graph `skuPartNumber` from `/subscribedSkus` (for example `SPE_E3`, `ENTERPRISEPACK`, `SPB`). Each SKU may appear only once. |
+| `displayName` | Recommended | Friendly name shown in plans, logs and summaries. Defaults to the key (config entry) or the lower-case SKU part number (tenant-derived entry). |
+| `skuPartNumber` | Yes | Graph `skuPartNumber` from `/subscribedSkus` (for example `SPE_E3`, `ENTERPRISEPACK`, `SPB`). Each SKU may appear only once. Matched against the tenant case-insensitively. |
 | `disabledPlans` | No | Array of service plan GUIDs to disable when assigning the license. |
+
+Tenant SKUs that are enabled, applicable to users (`AppliesTo` missing or includes `User`) and carry a SKU id are offered automatically. A tenant SKU without a config entry uses its lower-case `skuPartNumber` as the key (for example `spe_e3`; `-2`, `-3`, ... is appended on a key collision). Config entries whose SKU is missing, disabled or not applicable to users are shown disabled with the reason. `disabledPlans` on a config entry are preserved when that entry is assigned.
 
 ### `groups`
 
@@ -285,7 +364,8 @@ Array with at least one department object:
 | `defaultLocationId` | No | Must reference a configured location id. |
 | `jobTitles` | No | List of suggested job titles (deduplicated). |
 | `defaultJobTitle` | No | Must be listed in `jobTitles` if provided; otherwise the first `jobTitles` entry is used. |
-| `licenseKeys` | No | Must reference configured license keys; pre-selects licenses in the UI. |
+| `licenseKeys` | No | Pre-selects licenses in the UI. Keys may be config license keys or tenant-derived keys (lower-case SKU part number). Unknown keys are reported when the licenses are resolved. |
+| `licenseSkuPartNumbers` | No | Pre-selects licenses by SKU part number (for example `SPE_E3`) once the tenant catalog is loaded. Works with no `licenses` catalog at all. |
 | `groupKeys` | No | Must reference configured group keys; pre-selects groups in the UI. |
 
 ### `defaults`, `requirements`, `password`, `safety`, `logging`
@@ -299,16 +379,78 @@ Array with at least one department object:
 | | `requireLocation` | `true` | Blocking error when no location is selected. |
 | | `requireJobTitle` | `false` | Blocking error when the job title is empty. |
 | | `requireManager` | `false` | Blocking error when no manager is selected. |
-| | `requireLicense` | `false` | Blocking error when no license is selected. Cannot be true with an empty `licenses` catalog. |
+| | `requireLicense` | `false` | Blocking error when no license is selected. Assignable licences are derived from the tenant, so an empty `licenses` catalog is allowed. |
 | | `requireAtLeastOneGroup` | `false` | Blocking error when no group is selected. Cannot be true with an empty `groups` catalog. |
-| `password` | `length` | `16` | Integer `12-64`. Length of generated temporary passwords. |
+| `password` | `length` | `16` | Integer `12-64`. Minimum length of generated temporary passwords. |
+| | `style` | `memorable` | `memorable` (dictionary words with separator, uppercase and digit) or `random` (four-class cryptographically random). |
+| | `wordCount` | `4` | Integer `3-8`. Number of dictionary words in memorable passwords. |
+| | `separator` | `-` | `,` (comma), `-` (dash) or `.` (dot). Used between words in memorable passwords. |
 | | `requireChangeNextSignIn` | `true` | Initial state of the forced password change checkbox. |
 | `safety` | `dryRunDefault` | `true` | Dry-run checkbox starts enabled. |
 | | `requireTypedConfirmation` | `true` | Live creation requires the exact UPN typed in the confirmation dialog. |
 | | `maxCreatesPerSession` | `20` | Integer `0-1000`. Live creations allowed per tool session; `0` means no session limit. Enforced in UI plan and worker. |
 | `logging` | `writeJsonSummary` | `true` | Write `OnboardingRun_*.json` for every dry run and live attempt (including failures and partial successes). |
 
-The shipped `onboarding.config.json` is a working Contoso example: it sets `requireDepartment`, `requireLocation`, `requireJobTitle`, `requireLicense` and `requireAtLeastOneGroup` to `true`, `requireManager` to `false`, `password.length` to `16`, `safety.maxCreatesPerSession` to `10`, and keeps `dryRunDefault` and `requireTypedConfirmation` enabled. Adjust the sample values, domains, catalogs and departments to match your tenant.
+### `options`
+
+Optional. All fields have defaults when `options` is omitted.
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `permissionProfile` | `provisioning` | `provisioning` (read/write workflow) or `readonly` (read-only scopes; all write operations blocked). See [Permissions](#permissions-least-privilege). |
+| `hideGroupAssignedLicenses` | `false` | When `true`, licences whose SKU is already assigned through a tenant group are hidden from the licence list, plan and worker request, and a warning explains each hidden licence. |
+| `contractor.enabled` | `true` | When `false`, ticking **Contractor** in the UI has no effect. |
+| `contractor.excludeGroupKeys` | `[]` | Array of configured group keys removed from the selection while **Contractor** is ticked (for example `["all-staff"]`). Unknown keys are rejected. |
+| `contractor.extraGroupKeys` | `[]` | Array of configured group keys added while **Contractor** is ticked (for example a `contractors` group). Unknown keys are rejected. |
+| `temporaryAccessPass.enabled` | `true` | Enables the TAP option and requests `UserAuthenticationMethod.ReadWrite.All`. |
+| `temporaryAccessPass.defaultLifetimeMinutes` | `60` | Integer `10-480`. Default TAP lifetime in minutes. |
+| `temporaryAccessPass.defaultOneTimeUse` | `true` | Default state of the TAP one-time-use option. |
+| `lifecycle.enabled` | `true` | Enables lifecycle/start-date fields and requests `User-LifeCycleInfo.ReadWrite.All`. |
+| `retry.maxAttempts` | `4` | Integer `1-10`. Attempts per Graph request (including the first) for transient failures. |
+| `retry.baseDelayMs` | `500` | Integer `0-60000`. Backoff base in milliseconds; doubles per retry. |
+| `retry.maxDelayMs` | `30000` | Integer `0-300000`. Upper bound for computed backoff. `Retry-After` from Graph is honoured (capped at 300000 ms). |
+| `copyAccess.enabled` | `true` | Enables **Copy access from colleague**. |
+| `copyAccess.excludeGroupKeys` | `[]` | Group keys never copied from a colleague. Unknown keys are rejected. |
+| `approval.requireTicket` | `false` | Requires a ticket/approval reference in the plan and worker. |
+| `approval.webhook.enabled` | `false` | Posts `onboarding.requested` before creation and `onboarding.completed` / `onboarding.created_with_warnings` / `onboarding.failed` afterwards. |
+| `approval.webhook.url` | `""` | Absolute http(s) URL. Required when the webhook is enabled. The URL is never logged. |
+| `approval.webhook.timeoutSeconds` | `10` | Integer `1-60`. |
+| `approval.webhook.blockOnFailure` | `false` | When `true`, a failed `onboarding.requested` pre-flight aborts creation before any user is created. |
+| `approval.webhook.includePlan` | `true` | Includes the plan text in webhook payloads. Payloads never include passwords or TAP values. |
+
+The shipped `onboarding.config.json` is a working Contoso example: it sets `requireDepartment`, `requireLocation`, `requireJobTitle`, `requireLicense` and `requireAtLeastOneGroup` to `true`, `requireManager` to `false`, `password.style` to `memorable` with `length` `16`, `wordCount` `4` and `separator` `-`, `safety.maxCreatesPerSession` to `10`, keeps `dryRunDefault` and `requireTypedConfirmation` enabled, and configures `options.contractor` to exclude `all-staff` (the department builder then drops `All Staff` while still pre-selecting the appropriate department group such as `IT Team`). It also includes all v1.2.0 `options` blocks with their defaults and keeps a 5-entry friendly `licenses` example (which is optional). Adjust the sample values, domains, catalogs and departments to match your tenant.
+
+Example `options` block:
+
+```json
+"options": {
+  "permissionProfile": "provisioning",
+  "hideGroupAssignedLicenses": false,
+  "contractor": {
+    "enabled": true,
+    "excludeGroupKeys": ["all-staff"],
+    "extraGroupKeys": []
+  },
+  "temporaryAccessPass": {
+    "enabled": true,
+    "defaultLifetimeMinutes": 60,
+    "defaultOneTimeUse": true
+  },
+  "lifecycle": { "enabled": true },
+  "retry": { "maxAttempts": 4, "baseDelayMs": 500, "maxDelayMs": 30000 },
+  "copyAccess": { "enabled": true, "excludeGroupKeys": [] },
+  "approval": {
+    "requireTicket": false,
+    "webhook": {
+      "enabled": false,
+      "url": "",
+      "timeoutSeconds": 10,
+      "blockOnFailure": false,
+      "includePlan": true
+    }
+  }
+}
+```
 
 ---
 
@@ -329,10 +471,25 @@ Given first and last name and the enabled formats in configuration order:
 
 ### Generated Temporary Passwords
 
+The **Password style** selector (or `password.style`) chooses between two generators; both always satisfy the password policy (at least 8 characters and at least 3 of uppercase, lowercase, digit and symbol).
+
+**Memorable style (default)** - similar in spirit to a random-keygen memorable password:
+
+- Combines `password.wordCount` (default 4, range 3-8) capitalised words drawn with a cryptographic random generator from a curated list of everyday, non-offensive dictionary words (for example `Amber`, `River`, `Copper`, `Meadow`).
+- Words are joined with `password.separator` (default `-`; also `,` or `.`) and followed by one or more random digits so the result always contains uppercase, lowercase and digits. If `password.length` requires more characters, additional digits are appended up to a 256-character cap.
+- Example shape: `Amber-River-Copper-Meadow7`.
+- Changing the style or separator in the GUI regenerates the password immediately (unless a custom password is in use).
+
+**Random style** (`password.style = "random"`):
+
 - Generated with `System.Security.Cryptography.RandomNumberGenerator` using rejection sampling (no modulo bias).
 - Length: `password.length` (clamped to 8-64; the validator allows 12-64); always includes at least one uppercase letter, lowercase letter, digit and symbol, then shuffled with a cryptographic random shuffle.
 - Character sets exclude ambiguous characters `O`, `0`, `I`, `l`, `1`.
-- Shown only in the read-only password field. **Copy** places it on the clipboard and starts a 60-second auto-clear timer. When the timer fires (and on reset or exit), the clipboard is cleared only if it still contains the exact value the tool copied, so unrelated clipboard content is not destroyed. The copied value is held in memory only until it is cleared.
+
+For both styles:
+
+- Shown only in the read-only password field with **Copy** and **Regenerate**. **Copy** places it on the clipboard and starts a 60-second auto-clear timer. When the timer fires (and on reset or exit), the clipboard is cleared only if it still contains the exact value the tool copied, so unrelated clipboard content is not destroyed. The copied value is held in memory only until it is cleared.
+- `-CheckConfig` prints the active style, length, word count and separator.
 
 ### Custom Passwords
 
@@ -352,6 +509,11 @@ Given first and last name and the enabled formats in configuration order:
 | Partial failure | Manager/license/group/verification failures after creation produce `CreatedWithWarnings`; the user is not deleted. |
 | Reset gate | After a live creation the create button is disabled and reads `User created` until **Start next user** clears the form. |
 | Retry after failure | After a failed live creation, the username check is cleared and re-scheduled so any new collision is detected before a retry. |
+| Transient Graph failures | Every Graph request retries HTTP 408/425/429/5xx and throttling/transient error codes with exponential backoff (`options.retry`), honouring `Retry-After`. |
+| Temporary Access Pass | When TAP is selected the user is created without a password; the pass value is shown once in the result and never logged, summarised, saved or sent to a webhook. |
+| Resume failed steps | Re-runs only the failed post-create steps of the last created user; it never creates another account or password. A new Temporary Access Pass is issued only when the TAP step itself failed, and its value is shown once. |
+| CSV bulk onboarding | Live runs require a confirmation dialog; each row goes through the same username check, validation, typed-confirmation (handled by the batch worker for the generated UPN) and session creation limit. |
+| Approval webhook | The `onboarding.requested` pre-flight can block creation (`blockOnFailure`). Webhook URLs are never logged and payloads exclude passwords and TAP values. |
 | Closing the window | Blocked while an operation or search is running. |
 
 ---
@@ -360,11 +522,18 @@ Given first and last name and the enabled formats in configuration order:
 
 ### Session Log
 
-`<LogDirectory>\M365Onboarding_yyyyMMdd_HHmmss.log` starts with a header containing tool name/version, start time, operator/session details and the log path. Lines are pipe-delimited with local time, severity, category and message, for example:
+`<LogDirectory>\<username>_onboarding_<dateformat>_<time>.log` starts with a header containing tool name/version, start time, operator/session details and the log path. The username is the sanitised operator account name (falling back to `user`), `<dateformat>` is the current culture's short date with separators removed and `<time>` is `HHmm` in 24-hour form. Examples:
+
+- en-GB, operator `jdoe`, 25 December 2026 02:31: `jdoe_onboarding_25122026_0231.log`
+- en-US, operator `jdoe`, 25 December 2026 02:31: `jdoe_onboarding_12252026_0231.log`
+
+If a file with that name already exists in the folder, `_2`, `_3`, ... is appended before `.log`. Lines are pipe-delimited with local time, severity, category and message, for example:
 
 ```text
-2026-12-25 09:15:04.123 [INFO  ] [Onboarding] Starting DRYRUN for John Doe <jdoe@contoso.com> (run ...).
+2026-12-25 09:15:04.123 [INFO  ] [Onboarding] Starting DryRun for John Doe <jdoe@contoso.com> (run 0f3c...).
 ```
+
+**Change log folder** in the footer lets the operator pick another folder; the choice is remembered in settings and a fresh timestamped log file is started in the new folder immediately (earlier lines remain in the previous file). **Open logs** opens the current log folder in Explorer. The `-LogDirectory` parameter overrides both for that session.
 
 Typical events: session start/stop, module availability, configuration load/warnings, required scopes, Graph connect/disconnect, permissions and directory roles, tenant inventory counts, username checks and collisions, plan validation, each creation step, license/group results, verification, summary path, and exit confirmation.
 
@@ -373,16 +542,24 @@ Typical events: session start/stop, module availability, configuration load/warn
 When `logging.writeJsonSummary` is true, each run writes `OnboardingRun_<timestamp>_<localpart>_<runid>.json` with:
 
 - `Tool`, `ToolVersion`, `RunId`, `StartedAt`, `CompletedAt`
-- `Outcome` (`DryRun`, `Created`, `CreatedWithWarnings`, `Failed`) and `Mode` (`DryRun` or `Live`)
+- `Outcome` (`DryRun`, `Created`, `CreatedWithWarnings`, `Failed`) and `Mode` (`DryRun`, `Live` or `Resume`)
 - `Operator` and `TenantId`
-- `Request` - the validated request including resolved name, UPN, mail nickname, job title, department, usage location, office, company, address, preferred language, selected licenses (key, display name, SKU part number) and groups (key, object ID, display name), account flags and `PasswordMode` (`Generated` or `Custom`). It never contains `Password` or `CustomPassword`.
-- `CreatedUser` (ID, UPN, display name when created), `Steps` (key, title, status, message, duration), `Errors`, `Warnings`, `LogFile`.
+- `Request` - the validated request including resolved name, UPN, mail nickname, job title, department, usage location, office, company, address, preferred language, selected licenses (key, display name, SKU part number, SKU id, disabled plans) and groups (key, object ID, display name) after contractor, copy-access and hidden-license resolution, `Contractor` (whether contractor rules were applied), account flags, `PasswordMode` (`Generated`, `Custom` or `TemporaryAccessPass`), `TicketReference`, `CopyAccessFromUpn`, `UseTemporaryAccessPass`/TAP lifetime/one-time settings, and lifecycle attributes (`EmployeeId`, `EmployeeType`, `EmployeeHireDate`, `EmployeeLeaveDateTime`, `MobilePhone`, `OtherMails`, `ShowInAddressList`). It never contains `Password` or `CustomPassword`.
+- `CreatedUser` (ID, UPN, display name when created), `TemporaryAccessPassIssued` (boolean only - never the value), `Steps` (key, title, status, message, duration, and for failures `Label`, `ErrorCode` and `Remediation`), `Errors`, `Warnings`, `LogFile`.
+- Resume runs add `ResumedFromRunId` and `ResumedStepKeys`.
+
+### Partial Success and Error Reporting
+
+- Step labels distinguish `User created successfully`, `Manager assignment failed`, `License assignment failed`, `Group membership failed`, `Lifecycle attributes written` / `Lifecycle attribute update failed`, `Temporary Access Pass created` / `Temporary Access Pass creation failed`, `Verification failed` and `Completion webhook delivered` / `Completion webhook failed`.
+- When Microsoft Graph returns an error, the tool extracts the Graph error code (for example `Authorization_RequestDenied`), the HTTP status when available, and maps it to deterministic remediation text (check the operator's Entra ID role and delegated scope, reconnect, refresh the inventory, retry later for throttling, and so on). Tokens and passwords are never included.
+- The result dialog shows the failing step, Graph error code and remediation; the account is not deleted automatically. Use **Resume failed steps** to re-run only the failed follow-up steps, or fix them in Microsoft 365 and record the outcome in the ticket.
 
 ### Privacy Notes
 
-- Logs and summaries contain operator UPN, tenant ID, new user details, requested access and Graph run IDs - treat the `Logs` folder as internal/confidential data and exclude it from source control (the `.gitignore` does this).
-- Passwords are never written to disk by the tool.
-- The settings file contains only `Version`, `ConfigPath`, `LogDirectory` and `UpdatedUtc`.
+- Logs and summaries contain operator UPN, tenant ID, new user details, requested access and Graph run IDs - treat the `Logs` folder as internal/confidential data and exclude it from source control (the `.gitignore` pattern `*_onboarding_*.log` covers the new log names).
+- Passwords and Temporary Access Pass values are never written to disk by the tool. The TAP value exists only on the in-memory result object and in the result dialog text.
+- Webhook URLs are never logged. Webhook payloads include user/request metadata and optionally the plan text, never passwords or TAP values.
+- The settings file contains only `Version`, `ConfigPath`, `LogDirectory`, `LogoPath` (optional) and `UpdatedUtc`.
 
 ---
 
@@ -392,11 +569,12 @@ The `tests/` folder contains a Pester 5+ suite. Each test file dot-sources `test
 
 | Test file | Coverage |
 |-----------|----------|
-| `tests/Config.Tests.ps1` | Sample config validation and normalization, missing sections, malformed JSON, inert-data handling, schema version, default domain insertion, duplicate keys/SKUs, unknown references, group GUID validation, token/pattern validation, disabled formats, usage location codes/duplicates, numeric ranges, requirement/catalog consistency, defaults references, and file loading (missing file, invalid JSON, raw JSON/timestamp). |
+| `tests/Config.Tests.ps1` | Sample config validation and normalization, missing sections, malformed JSON, inert-data handling, schema version, default domain insertion, duplicate keys/SKUs, unknown references, group GUID validation, token/pattern validation, disabled formats, usage location codes/duplicates, numeric ranges, requirement/catalog consistency, defaults references, file loading (missing file, invalid JSON, raw JSON/timestamp), and v1.1 settings: normalisation and defaults for `organization.logoPath`, `password.style/wordCount/separator`, `options.permissionProfile`, `options.hideGroupAssignedLicenses` and `options.contractor` (including single-element arrays and invalid shapes/extensions/unknown group keys). |
 | `tests/Username.Tests.ps1` | Name token normalization (diacritics, transliteration, punctuation, empty), candidate ordering and suffix behavior, explicit format override, invalid/unknown formats, deduplication, length limiting and separator trimming, candidate cap, and `Test-OnboardUsername` with reserved names, tenant collisions, failure when all candidates are taken and request keys. |
-| `tests/Password.Tests.ps1` | Generator length handling, all four classes, ambiguous character exclusion, uniqueness, minimum floor and 64-character cap, default policy compliance, and policy length/class validation including custom minimums. |
+| `tests/Password.Tests.ps1` | Generator length handling, all four classes, ambiguous character exclusion, uniqueness, minimum floor and 64-character cap, default policy compliance, policy length/class validation including custom minimums, and v1.1 `New-OnboardMemorablePassword` (4 dash-separated words plus digit, comma/dot separators, word counts 3-8, length padding and 256 cap, invalid input clamping, policy compliance, uniqueness, allowed characters) plus `New-OnboardConfiguredPassword` (memorable default, configured word count/separator/length, random style, null config fallback). |
 | `tests/Plan.Tests.ps1` | Ready dry-run and live plans, plan text rendering, usage-location/language/company derivation, manager step, custom password, missing config, and every blocking/warning category (connection, inventory, scopes, username freshness/failure, domains, department/location/job title, seats, unknown license/group, dynamic/unresolved groups, manager state, password rules, session cap, names) plus warning-only cases. |
-| `tests/Create.Tests.ps1` | Worker dry run (no Graph writes, resolved request, JSON summary, no password in outputs), config-derived fields overriding client text, collision before execution, department/location/job title/usage/domain/UPN/reserved-name/password/license/group/seat/connection/scope validation, summary toggle, and live creation: full Graph payload, post-create success, partial failures (license, verification), create failure, typed UPN confirmation cases, session cap, confirmation disabled, and custom password mode - with no password in logs, results or summaries. |
+| `tests/Create.Tests.ps1` | Worker dry run (no Graph writes, resolved request, JSON summary, no password in outputs), config-derived fields overriding client text, collision before execution, department/location/job title/usage/domain/UPN/reserved-name/password/license/group/seat/connection/scope validation, summary toggle, live creation (full Graph payload, post-create success, create failure, typed UPN confirmation cases, session cap, confirmation disabled, custom password mode - with no password in logs, results or summaries), v1.1 partial failures with distinct labels and Graph error code/remediation (manager, group membership, verification, license denial), readonly worker block before any Graph call, contractor group substitution in request/summary/steps, and hidden group-assigned license filtering with warnings. |
+| `tests/Features.Tests.ps1` | v1.1 features: `Get-OnboardLogPath` (en-GB `jdoe_onboarding_25122026_0231.log`, en-US digits, `_2`/`_3` collisions, username sanitisation and fallback), permission profiles and scopes, per-operation scope map and readiness (disconnected, all scopes, missing scope, readonly, plan blocking errors), advisory role detection (inconclusive, readonly, Global/User/License/Groups Administrator, PIM-eligible vs active, custom roles, administrative-unit and role-assignable group notes), contractor group resolution and plan warnings, group-assigned SKU collection and hidden-license filtering in plan, logo extension and path resolution, settings persistence (non-sensitive keys only, preserved logo path, missing/corrupt files), Graph error extraction/remediation without secrets, and partial-success result text. |
 
 Run with PowerShell 7 and Pester 5 or later:
 
@@ -407,15 +585,16 @@ Invoke-Pester -Path .\tests -Output Detailed
 
 > Windows PowerShell 5.1 ships with Pester 3.4, which cannot run this Pester 5+ suite. Use PowerShell 7 (`pwsh`) for tests. The application itself supports both Windows PowerShell 5.1 and PowerShell 7+.
 
-### Verification Performed for 1.0.0
+### Verification Performed for 1.1.0
 
 - PowerShell parser: 0 syntax errors; script is ASCII-only (`M365-Onboarding-GUI.ps1` and all test files).
-- Pester 6.3.0 on PowerShell 7: **94 passed, 0 failed**.
-- `-CheckConfig` passes on the sample configuration under both `pwsh` and `powershell.exe`.
+- Pester 6.3.0 on PowerShell 7: **158 passed, 0 failed**.
+- `-CheckConfig` passes on the sample configuration under both `pwsh` and `powershell.exe` (including the `Options` and `Password` summary lines).
 - `-ValidateOnly` passes under both `pwsh` and `powershell.exe` (named WPF controls bound, worker functions injected, sample candidates generated, Graph module detected).
-- GUI smoke test under both `pwsh -STA` and `powershell.exe -STA`: window opens with no stderr output, closes cleanly with exit code 0 and writes the expected session log line.
+- GUI smoke test under both `pwsh -STA` and `powershell.exe -STA`: window opens with no stderr output, closes cleanly with exit code 0 and writes the expected regionally named session log line (for example `cmunn_onboarding_26122026_0128.log`).
+- Layout check: the New User tab renders all main user options at 1520x1000 without outer scrolling, the activity log is collapsed by default with **Show log**, and the permissions, password, contractor and logo controls are visible; the Copy and Regenerate button caption clipping found during the visual check was fixed.
 - PSScriptAnalyzer: no errors (remaining style warnings are intentional, such as approved-verb naming for internal UI helpers and empty catch blocks in WPF event handlers).
-- Live tenant flows: **not executed** against a real tenant in this release validation; creation, manager/license/group assignment, verification and partial-failure paths are verified through the mocked-Graph tests. Perform a dry run and then a test-user live creation in a non-production tenant before helpdesk rollout.
+- Live tenant flows: **not executed** against a real tenant in this release validation; creation, manager/license/group assignment, verification, permission profiles, hidden-license filtering and partial-failure paths are verified through the mocked-Graph tests. Perform a dry run and then a test-user live creation in a non-production tenant before helpdesk rollout, and validate the role detection against your actual role assignments (including PIM and administrative units).
 
 ---
 
@@ -433,7 +612,14 @@ Invoke-Pester -Path .\tests -Output Detailed
 | Config reload fails | The previous valid configuration remains active and the errors are shown/logged. Fix the JSON and run `-CheckConfig` before reloading. |
 | Custom password rejected | Use 8-256 characters with at least 3 of uppercase, lowercase, digit, symbol, and make sure both fields match. |
 | Live creation blocked after success | Select **Start next user** to reset the form and release the reset gate. |
-| Partial success reported | The user exists but one or more post-create steps failed. Complete the failed step in Microsoft 365 (for example assign the license or add the group) and record it in the ticket - do not delete and recreate unless policy requires it. |
+| Partial success reported | The user exists but one or more post-create steps failed. Complete the failed step in Microsoft 365 (for example assign the license or add the group) and record it in the ticket - do not delete and recreate unless policy requires it. Use the Graph error code and remediation shown in the result. |
+| A section is greyed out | Advisory role detection found no active role that grants that capability (for example User Administrator cannot assign licences). The notes in the permissions card explain which role is needed. If the operator does have the role, check PIM activation and, if detection is inconclusive (custom role or administrative-unit scope), fix the underlying Graph error shown on execution. |
+| An operation shows "blocked" | Read the permission readiness line: it names the missing delegated scope or the `readonly` profile. Reconnect to request new scopes, or set `options.permissionProfile` to `"provisioning"`. |
+| Licences missing from the list | `options.hideGroupAssignedLicenses` is hiding SKUs assigned through group membership. Set it to `false` to show them, or rely on group membership to deliver the licence. |
+| Contractor tick does not remove All Staff | Check `options.contractor.enabled` is `true`, `all-staff` is listed in `excludeGroupKeys`, and the selected department's groups included it. The worker re-applies the same rules server-side before creating the user. |
+| Logo not shown | Only `.jpg`, `.jpeg`, `.png` and `.gif` are accepted. A relative `organization.logoPath` is resolved against the configuration file folder. A logo chosen with **Choose...** is remembered and overrides the config value; use **Clear** to remove it. |
+| Password is not memorable | Check `password.style` is `memorable` in the configuration and the **Password style** selector shows `Memorable`. Changing the selector regenerates the password. |
+| Wrong log file name or folder | Names use the current Windows culture's short date: `<username>_onboarding_<dateformat>_<time>.log`. Use **Change log folder** to pick the folder (remembered in settings), or pass `-LogDirectory` to override for one session. |
 
 ---
 
@@ -449,4 +635,5 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 | Version | Date | Summary |
 |---------|------|---------|
+| `1.1.0` | `2026-12-26` | Logging and branding options: regional log naming, changeable log folder, configurable company logo, memorable passwords, permission profiles with per-operation readiness, advisory Entra ID role detection with greyed-out sections, partial-success labels with Graph error code and remediation, contractor group handling and hidden group-assigned licences, compact no-scroll layout, About links, and 158-test Pester suite. |
 | `1.0.0` | `2026-12-25` | Initial release: config-driven WPF onboarding tool, dynamic least-privilege Graph scopes, dry-run and typed-confirmation live flow, secure temporary passwords, audit log and JSON summaries, sample config, JSON Schema, and 94-test Pester suite. |
