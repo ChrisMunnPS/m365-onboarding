@@ -75,7 +75,7 @@
     pwsh -STA -File .\M365-Onboarding-GUI.ps1 -ValidateOnly
 
 .NOTES
-    Version : 1.2.0
+    Version : 1.2.1
     Requires: Windows PowerShell 5.1+ or PowerShell 7+ (Windows, STA thread)
     Modules : Microsoft.Graph.Authentication (2.x)
     Project : https://github.com/ChrisMunnPS/m365-onboarding
@@ -121,8 +121,8 @@ param(
 # Constants and non-sensitive settings persistence
 # ---------------------------------------------------------------------------------------------------
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.2.0'
-$script:ReleaseDate = '2026-12-28'
+$script:ToolVersion = '1.2.1'
+$script:ReleaseDate = '2026-12-29'
 $script:ProjectUrl = 'https://github.com/ChrisMunnPS/m365-onboarding'
 $script:TemporaryAccessPassMinMinutes = 10
 $script:TemporaryAccessPassMaxMinutes = 480
@@ -2041,6 +2041,22 @@ function Get-OnboardDepartmentLicenseKeys {
     return @($keys)
 }
 
+function Get-OnboardDomainName {
+    <# Returns the lower-case domain name from a Graph domain object (the id property is the domain name; name is accepted for older fixtures). #>
+    [CmdletBinding()]
+    param($Domain)
+    if ($null -eq $Domain) { return '' }
+    try {
+        $id = [string]$Domain.id
+        if (-not [string]::IsNullOrWhiteSpace($id)) { return $id.Trim().ToLowerInvariant() }
+    } catch { }
+    try {
+        $name = [string]$Domain.name
+        if (-not [string]::IsNullOrWhiteSpace($name)) { return $name.Trim().ToLowerInvariant() }
+    } catch { }
+    return ''
+}
+
 function Test-OnboardUpnFormat {
     <# Simple UPN shape check used by plan/worker validation for user-supplied UPN values (copy access). #>
     [CmdletBinding()]
@@ -2622,7 +2638,7 @@ function Get-OnboardPlan {
             if ($Sync.Tenant.DomainError) {
                 $errors.Add(('Domains could not be read from the tenant: {0}' -f [string]$Sync.Tenant.DomainError))
             } else {
-                $verifiedDomains = @($Sync.Tenant.Domains | ForEach-Object { ([string]$_.Name).ToLowerInvariant() })
+                $verifiedDomains = @($Sync.Tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ } | Where-Object { $_ })
                 if ($verifiedDomains -notcontains $domain) {
                     $errors.Add(("Domain '{0}' is not a verified domain in the connected tenant (or is not allowed by the config)." -f $domain))
                 }
@@ -3998,11 +4014,11 @@ function Connect-OnboardGraph {
 
         # ---- Verified domains --------------------------------------------------------------------
         try {
-            $domains = @(Get-OnboardGraphCollection -Uri '/domains?$select=id,name,isDefault,isInitial,isVerified,authenticationType,status')
+            $domains = @(Get-OnboardGraphCollection -Uri '/domains?$select=id,isDefault,isInitial,isVerified,authenticationType')
             $tenant.Domains = @($domains)
             $default = @($domains | Where-Object { $_.isDefault -eq $true } | Select-Object -First 1)
-            if ($default.Count -gt 0) { $tenant.DefaultDomain = [string]$default[0].name }
-            Write-OnboardLog 'OK' 'Tenant' ('Verified domains loaded: {0}' -f ((@($domains | ForEach-Object { [string]$_.name })) -join ', '))
+            if ($default.Count -gt 0) { $tenant.DefaultDomain = Get-OnboardDomainName -Domain $default[0] }
+            Write-OnboardLog 'OK' 'Tenant' ('Verified domains loaded: {0}' -f ((@($domains | ForEach-Object { Get-OnboardDomainName -Domain $_ } | Where-Object { $_ })) -join ', '))
         } catch {
             $tenant.DomainError = Get-OnboardErrorText $_
             Write-OnboardLog 'ERROR' 'Tenant' ('Could not load verified domains: {0}' -f $tenant.DomainError)
@@ -4927,7 +4943,7 @@ function Invoke-OnboardCreate {
         }
         if ($domain -notmatch '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$') { throw 'The domain is not valid.' }
         if (@($config.organization.allowedDomains) -notcontains $domain) { throw ('Domain "{0}" is not listed in organization.allowedDomains.' -f $domain) }
-        $verifiedDomains = @($Sync.Tenant.Domains | ForEach-Object { ([string]$_.name).ToLowerInvariant() })
+        $verifiedDomains = @($Sync.Tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ } | Where-Object { $_ })
         if ($verifiedDomains -notcontains $domain) { throw ('Domain "{0}" is not a verified domain in the connected tenant.' -f $domain) }
 
         $reserved = @($config.username.reserved | ForEach-Object { ([string]$_).ToLowerInvariant() })
@@ -5985,7 +6001,7 @@ $mainXaml = @'
         <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="HeaderOperatorText" Text="Not connected" Foreground="#FFFFFF" FontSize="12" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
           <TextBlock x:Name="HeaderProfileText" Text="Permission profile: provisioning (not connected)" Foreground="#A9C1D9" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0"/>
-          <TextBlock x:Name="VersionText" Text="v1.2.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+          <TextBlock x:Name="VersionText" Text="v1.2.1" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
           <Button x:Name="HeaderGitHubButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Height="23" Padding="8,0" FontSize="11" HorizontalAlignment="Right" Margin="0,4,0,0" ToolTip="Open the project page on GitHub"/>
         </StackPanel>
       </Grid>
@@ -6527,7 +6543,7 @@ $mainXaml = @'
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="About and links" Style="{StaticResource CardHeader}"/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.2.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off and audit logging."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.2.1. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off and audit logging."/>
                   <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <Button x:Name="GitHubLinkButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Width="132" Margin="0,0,8,0"/>
                     <Button x:Name="PortfolioLinkButton" Content="Portfolio" Style="{StaticResource BtnSmall}" Width="90" Margin="0,0,8,0"/>
@@ -7710,6 +7726,25 @@ function Update-LicenseGroupLists {
     }
 }
 
+function Set-DepartmentLicenseDefaultsUi {
+    <#
+        Selects the current department's default licenses once the tenant catalog is available.
+        Called after Microsoft Graph connects, because license assignability cannot be known
+        before the tenant inventory is loaded. Existing selections are left untouched.
+    #>
+    [CmdletBinding()]
+    param()
+    if ($null -eq $script:Config) { return }
+    $deptId = Get-SelectedValueText $script:DepartmentCombo
+    $Department = Get-OnboardConfigDepartment -Config $script:Config -Id $deptId
+    if ($null -eq $Department) { return }
+    $catalog = @(Get-OnboardAvailableLicenses -Config $script:Config -Sync $script:Sync)
+    foreach ($k in @(Get-OnboardDepartmentLicenseKeys -Department $Department -Catalog $catalog)) {
+        $entry = Get-OnboardCatalogLicense -Catalog $catalog -Key ([string]$k)
+        if ($null -ne $entry -and [bool]$entry.Assignable) { [void]$script:SelectedLicenseKeys.Add([string]$k) }
+    }
+}
+
 function Update-UsageFromLocationSelection {
     [CmdletBinding()]
     param()
@@ -8549,7 +8584,7 @@ $workerFunctionNames = @(
     'Test-OnboardExactIdentity', 'Test-OnboardUsername', 'New-OnboardStepResult', 'Get-OnboardSafeFileToken', 'Invoke-OnboardCreate',
     'Resolve-OnboardGraphUri', 'Wait-OnboardGraphRetry', 'Get-OnboardGraphRetryAdvice', 'Invoke-OnboardGraphRequest',
     'Get-OnboardFeatureOption', 'Get-OnboardAvailableLicenses', 'Get-OnboardCatalogLicense', 'Get-OnboardDepartmentLicenseKeys',
-    'Test-OnboardUpnFormat', 'ConvertTo-OnboardLifecycleDate', 'ConvertTo-OnboardOtherMails',
+    'Get-OnboardDomainName', 'Test-OnboardUpnFormat', 'ConvertTo-OnboardLifecycleDate', 'ConvertTo-OnboardOtherMails',
     'Get-OnboardFailureDetails', 'Add-OnboardStepFailed', 'Test-OnboardStepRequested', 'Invoke-OnboardManagerStep',
     'Invoke-OnboardLicenseStep', 'Invoke-OnboardGroupStep', 'Invoke-OnboardLifecycleStep', 'Invoke-OnboardTemporaryAccessPassStep',
     'Invoke-OnboardVerifyStep', 'Invoke-OnboardPostCreateSteps', 'Get-OnboardWebhookConfig', 'Invoke-OnboardWebhookNotify',
@@ -8797,10 +8832,14 @@ function Complete-UiOperation {
         'ConnectGraph' {
             $script:UsernameCheck = $null
             $script:QueuedUsernameCheck = $false
+            if ($script:Sync.GraphConnected -and $script:SelectedLicenseKeys.Count -eq 0) {
+                Set-DepartmentLicenseDefaultsUi
+            }
             Update-PermissionViews
             Update-LicenseGroupLists
             if ($script:Sync.GraphConnected) {
                 $script:Sync.Status = 'Connected to Microsoft Graph. Tenant inventory loaded.'
+                Update-OnboardPlan
                 Schedule-UsernameCheck -DelayMs 200
             } else {
                 $script:Sync.Status = 'Ready.'

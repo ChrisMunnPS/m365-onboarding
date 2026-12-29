@@ -361,9 +361,9 @@ Describe 'v1.2.0 configuration options' {
         $goodHook.Config.options.approval.webhook.includePlan | Should -BeFalse
     }
 
-    It 'keeps the schema, VERSION and CSV template in step with v1.2.0' {
+    It 'keeps the schema, VERSION and CSV template in step with the current release' {
         $root = Split-Path $PSScriptRoot -Parent
-        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.2.0'
+        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.2.1'
 
         $schema = Get-Content -LiteralPath (Join-Path $root 'onboarding-config.schema.json') -Raw | ConvertFrom-Json
         $optionNames = @($schema.properties.options.properties.PSObject.Properties.Name)
@@ -1009,5 +1009,187 @@ Describe 'Invoke-OnboardGraphRequest URI handling and retries' {
         { Invoke-OnboardGraphRequest -Method GET -Uri '/users/abc' -OutputType PSObject } | Should -Throw '*Forbidden*'
         @($script:V12Calls).Count | Should -Be 1
         @($script:V12Delays).Count | Should -Be 0
+    }
+}
+
+Describe 'Tenant domain discovery and connection regression' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+
+        function Get-Module {
+            [CmdletBinding()]
+            param([string]$Name, [switch]$ListAvailable)
+            return [pscustomobject]@{ Name = 'Microsoft.Graph.Authentication'; Version = [version]'2.42.0' }
+        }
+
+        function Import-Module {
+            [CmdletBinding()]
+            param([string]$Name)
+        }
+
+        function Get-MgContext {
+            [CmdletBinding()]
+            param()
+            if (-not $script:ConnectFakeConnected) { return $null }
+            return [pscustomobject]@{
+                Account  = 'ops@contoso.com'
+                TenantId = 'tenant-id'
+                AuthType = 'Delegated'
+                AppName  = 'Microsoft Graph Command Line Tools'
+                Scopes   = @('User.Read', 'User.ReadWrite.All', 'Directory.Read.All', 'LicenseAssignment.ReadWrite.All')
+            }
+        }
+
+        function Connect-MgGraph {
+            [CmdletBinding()]
+            param([string[]]$Scopes, [switch]$NoWelcome, [string]$TenantId)
+            $script:ConnectFakeScopes = @($Scopes)
+            $script:ConnectFakeConnected = $true
+        }
+
+        function Disconnect-MgGraph {
+            [CmdletBinding()]
+            param()
+            $script:ConnectFakeConnected = $false
+        }
+
+        function Get-OnboardPermissionSnapshot {
+            [CmdletBinding()]
+            param([hashtable]$Sync)
+            return [pscustomobject]@{
+                Graph = [pscustomobject]@{
+                    TenantName     = 'Chris Munn Labs'
+                    TenantDomain   = 'chrismunnlabs.onmicrosoft.com'
+                    DirectoryRoles = @()
+                }
+            }
+        }
+
+        function Write-OnboardLog {
+            [CmdletBinding()]
+            param([string]$Severity, [string]$Category, [string]$Message)
+            $script:ConnectLogs.Add(('{0}|{1}|{2}' -f $Severity, $Category, $Message))
+        }
+
+        function Invoke-MgGraphRequest {
+            [CmdletBinding()]
+            param(
+                [Parameter(Mandatory)][string]$Method,
+                [Parameter(Mandatory)][string]$Uri,
+                [string]$Body,
+                [string]$ContentType,
+                [hashtable]$Headers,
+                [string]$OutputType,
+                [switch]$SkipHttpErrorCheck
+            )
+            $script:ConnectCalls.Add([pscustomobject]@{ Method = $Method; Uri = $Uri })
+            $path = [string]$Uri
+            if ($path -match '^https?://[^/]+/(v1\.0|beta)(/.*)?$') { $path = $Matches[2] }
+
+            if ($Method -eq 'GET' -and $path -match '^/domains(\?|$)') {
+                $select = ''
+                if ($Uri -match '[?&]\$select=([^&]+)') { $select = [uri]::UnescapeDataString($Matches[1]) }
+                $valid = @('id', 'isDefault', 'isInitial', 'isVerified', 'authenticationType', 'availabilityStatus', 'isAdminManaged', 'isRoot', 'supportedServices')
+                foreach ($prop in @($select -split ',' | Where-Object { $_ })) {
+                    if ($valid -notcontains $prop) {
+                        throw ('Response status code does not indicate success: BadRequest (Bad Request). Parsing OData Select and Expand failed: Could not find a property named ''{0}'' on type ''microsoft.graph.domain''.' -f $prop)
+                    }
+                }
+                return [pscustomobject]@{
+                    value = @(
+                        [pscustomobject]@{ id = 'chrismunnlabs.onmicrosoft.com'; isDefault = $false; isInitial = $true; isVerified = $true; authenticationType = 'Managed' },
+                        [pscustomobject]@{ id = 'chrismunnlabs.com'; isDefault = $true; isInitial = $false; isVerified = $true; authenticationType = 'Managed' }
+                    )
+                }
+            }
+            if ($Method -eq 'GET' -and $path -match '^/subscribedSkus(\?|$)') {
+                return [pscustomobject]@{
+                    value = @(
+                        [pscustomobject]@{
+                            id = 'tenant-sku-1'; skuId = 'sku-e3'; skuPartNumber = 'SPE_E3'; appliesTo = 'User'
+                            consumedUnits = 2; capabilityStatus = 'Enabled'; prepaidUnits = [pscustomobject]@{ enabled = 25 }
+                        }
+                    )
+                }
+            }
+            if ($Method -eq 'GET' -and $path -match '^/groups\?') {
+                $logical = [uri]::UnescapeDataString($Uri)
+                $groupName = ''
+                if ($logical -match "displayName eq '([^']+)'") { $groupName = $Matches[1] }
+                $groupId = 'group-' + (([string]$groupName) -replace '[^A-Za-z0-9]', '-').ToLowerInvariant()
+                return [pscustomobject]@{
+                    value = @(
+                        [pscustomobject]@{
+                            id = $groupId; displayName = $groupName; groupTypes = @()
+                            onPremisesSyncEnabled = $null; isAssignableToRole = $false
+                            securityEnabled = $true; mailEnabled = $false
+                        }
+                    )
+                }
+            }
+            if ($Method -eq 'GET' -and $path -match '^/groups/[^/]+/assignedLicenses$') {
+                return [pscustomobject]@{ value = @() }
+            }
+            throw ('Unexpected Microsoft Graph call in connect test fake: {0} {1}' -f $Method, $Uri)
+        }
+    }
+
+    BeforeEach {
+        $script:ConnectFakeConnected = $false
+        $script:ConnectFakeScopes = @()
+        $script:ConnectCalls = [System.Collections.Generic.List[object]]::new()
+        $script:ConnectLogs = [System.Collections.Generic.List[string]]::new()
+
+        $script:Sync = @{
+            Config         = (Get-OnboardSampleConfig)
+            Status         = 'Ready.'
+            LastError      = $null
+            GraphConnected = $false
+            Permissions    = $null
+            Tenant         = @{ Loaded = $false }
+            LogDirectory   = ''
+            LogFile        = ''
+        }
+    }
+
+    It 'returns domain names from the Graph id property with a legacy name fallback' {
+        Get-OnboardDomainName -Domain ([pscustomobject]@{ id = 'Contoso.COM'; name = 'ignored.example' }) | Should -Be 'contoso.com'
+        Get-OnboardDomainName -Domain ([pscustomobject]@{ Name = 'Legacy.Example' }) | Should -Be 'legacy.example'
+        Get-OnboardDomainName -Domain ([pscustomobject]@{ id = ''; name = '' }) | Should -Be ''
+        Get-OnboardDomainName -Domain $null | Should -Be ''
+    }
+
+    It 'queries /domains with valid OData properties, loads domains and derives licenses from the tenant' {
+        Connect-OnboardGraph -Sync $script:Sync
+
+        $script:Sync.GraphConnected | Should -BeTrue
+        $script:Sync.LastError | Should -BeNullOrEmpty
+        $domainQuery = @($script:ConnectCalls | Where-Object { $_.Uri -like '*/domains?*' })
+        @($domainQuery).Count | Should -Be 1
+        $domainQuery[0].Uri | Should -Match '\$select=id,isDefault,isInitial,isVerified,authenticationType$'
+        $domainQuery[0].Uri | Should -Not -Match 'name|status'
+
+        $tenant = $script:Sync.Tenant
+        $tenant.DomainError | Should -BeNullOrEmpty
+        @($tenant.Domains).Count | Should -Be 2
+        $tenant.DefaultDomain | Should -Be 'chrismunnlabs.com'
+        @($tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ }) | Should -Contain 'chrismunnlabs.com'
+        @($tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ }) | Should -Contain 'chrismunnlabs.onmicrosoft.com'
+
+        $tenant.SkuError | Should -BeNullOrEmpty
+        @($tenant.Skus).Count | Should -Be 1
+        $tenant.Skus[0].SkuPartNumber | Should -Be 'SPE_E3'
+        $tenant.Skus[0].EnabledSeats | Should -Be 25
+        $tenant.Skus[0].Consumed | Should -Be 2
+
+        $catalog = @(Get-OnboardAvailableLicenses -Config $script:Sync.Config -Sync $script:Sync)
+        $e3 = Get-OnboardCatalogLicense -Catalog $catalog -Key 'm365-e3'
+        $e3 | Should -Not -BeNullOrEmpty
+        $e3.Assignable | Should -BeTrue
+        $e3.SkuId | Should -Be 'sku-e3'
+        $e3.Available | Should -Be 23
+
+        ($script:ConnectLogs -join "`n") | Should -Match 'Verified domains loaded: chrismunnlabs\.onmicrosoft\.com, chrismunnlabs\.com'
+        ($script:ConnectLogs -join "`n") | Should -Match 'License inventory loaded: 1 SKU part number\(s\)\.'
     }
 }

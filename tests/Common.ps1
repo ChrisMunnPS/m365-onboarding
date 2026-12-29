@@ -21,8 +21,8 @@ foreach ($definition in $functionDefinitions) {
 
 # Script-scope constants normally initialised at the top of the application script.
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.2.0'
-$script:ReleaseDate = '2026-12-28'
+$script:ToolVersion = '1.2.1'
+$script:ReleaseDate = '2026-12-29'
 $script:SupportedSchemaVersion = '1.0'
 $script:MaxUsernameCandidateCount = 80
 $script:MinPasswordLength = 8
@@ -95,7 +95,7 @@ function New-OnboardFakeSync {
     $tenant = [pscustomobject]@{
         Loaded           = $true
         DomainError      = $null
-        Domains          = @([pscustomobject]@{ Name = [string]$Config.organization.defaultDomain })
+        Domains          = @([pscustomobject]@{ id = [string]$Config.organization.defaultDomain; name = [string]$Config.organization.defaultDomain })
         SkuError         = $null
         Skus             = @($skus)
         GroupError       = $null

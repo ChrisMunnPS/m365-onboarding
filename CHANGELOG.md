@@ -5,6 +5,15 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-29
+
+### Fixed
+- **Verified domains failed to load from Microsoft Graph:** the tenant inventory query requested the invalid OData properties `name` and `status` on `/domains` (`Parsing OData Select and Expand failed: Could not find a property named 'name' on type 'microsoft.graph.domain'`). The query now selects only valid domain properties and reads each domain name from the `id` property (with a `name` fallback for older fixtures), so verified domains, the default domain and domain validation in the plan work again.
+- **Department default licenses were not selected after connecting to Microsoft Graph:** license assignability cannot be evaluated before tenant seat data is loaded, so defaults applied at startup were skipped and the plan showed "Select at least one license" until the operator ticked them manually. On a successful connection, the current department's now-assignable default licenses are selected automatically (only when no licenses are already selected) and the plan is refreshed.
+
+### Added
+- Connection regression test covering the `/domains` OData property list, domain/default-domain loading from `id`, tenant SKU loading and tenant-derived assignable licenses, plus `Get-OnboardDomainName` unit tests. Pester suite: **244 passed, 0 failed**.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
