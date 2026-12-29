@@ -1,12 +1,12 @@
 # Microsoft 365 User Onboarding GUI
 
-![Version](https://img.shields.io/badge/version-1.2.1-0078D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.2-0078D4?style=flat-square)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?style=flat-square&logo=powershell&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20(WPF)-0F2942?style=flat-square&logo=windows&logoColor=white)
 ![Posture](https://img.shields.io/badge/posture-Dry--Run%20Default%20%7C%20Least%20Privilege-0E7A0D?style=flat-square)
 ![Microsoft Graph](https://img.shields.io/badge/Microsoft%20Graph-v1.0-0078D4?style=flat-square&logo=microsoft&logoColor=white)
 
-**Version:** `1.2.1` &nbsp;|&nbsp; **Release Date:** `2026-12-29` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
+**Version:** `1.2.2` &nbsp;|&nbsp; **Release Date:** `2026-12-29` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
 
 ---
 
@@ -86,7 +86,7 @@ The operator enters the new starter's first and last name, confirms the departme
 | `onboarding-config.schema.json` | JSON Schema (draft-07) for editor autocomplete and inline validation. The application validates the config itself and does not require the schema file at runtime. |
 | `onboarding-template.csv` | Column template for **Import CSV** bulk onboarding (one row per user; unused columns may be blank). |
 | `tests/` | Pester 5+ test suite (`Common.ps1` loads production functions from the application script via the PowerShell AST; no GUI is shown). |
-| `VERSION` | Authoritative semantic version (`1.2.1`). |
+| `VERSION` | Authoritative semantic version (`1.2.2`). |
 | `CHANGELOG.md` | Release history in Keep a Changelog format. |
 | `.gitignore` | Keeps generated logs, JSON run summaries, exports, local overrides and secrets out of source control. |
 
@@ -586,14 +586,14 @@ Invoke-Pester -Path .\tests -Output Detailed
 
 > Windows PowerShell 5.1 ships with Pester 3.4, which cannot run this Pester 5+ suite. Use PowerShell 7 (`pwsh`) for tests. The application itself supports both Windows PowerShell 5.1 and PowerShell 7+.
 
-### Verification Performed for 1.2.1
+### Verification Performed for 1.2.2
 
 - PowerShell parser: 0 syntax errors; script and all deliverables are ASCII-only.
-- Pester 6.3.0 on PowerShell 7: **244 passed, 0 failed** across all 7 test files, including a connection regression test that rejects invalid `/domains` OData properties.
+- Pester 6.3.0 on PowerShell 7: **245 passed, 0 failed** across all 7 test files, including connection regression tests that reject invalid `/domains` and `/subscribedSkus` OData properties.
 - `-CheckConfig` and `-ValidateOnly` pass under both `pwsh` and `powershell.exe`.
 - GUI smoke test under both `pwsh -STA` and `powershell.exe -STA`: window opens, closes cleanly and writes the session log; no stderr output.
 - PSScriptAnalyzer: no errors (remaining style warnings are the same intentional categories as previous releases).
-- Live tenant flows: **not executed** against a real tenant in this release validation; the `/domains` fix and license auto-selection are verified with mocked Graph responses and the WPF smoke harness. Run a dry run after connecting to confirm the verified-domain list and seat counts, then a test-user live creation in a non-production tenant before helpdesk rollout.
+- Live tenant flows: the v1.2.1 logs confirmed verified domains load after the `/domains` fix, and exposed the invalid `enabled` property in the `/subscribedSkus` query. The corrected `/subscribedSkus` query and license auto-selection are verified with mocked Graph responses and the WPF smoke harness; run a dry run after connecting to confirm seat counts, then a test-user live creation in a non-production tenant before helpdesk rollout.
 
 ### Verification Performed for 1.1.0
 
@@ -645,6 +645,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 | Version | Date | Summary |
 |---------|------|---------|
+| `1.2.2` | `2026-12-29` | Fixed tenant license inventory loading: the `/subscribedSkus` query no longer requests the invalid `enabled` property (seat counts come from `prepaidUnits.enabled`), restoring tenant-derived assignable licenses and post-connect department license defaults; plan validation now explains why licenses are unavailable. |
 | `1.2.1` | `2026-12-29` | Fixed tenant domain loading: the `/domains` query no longer requests invalid `name`/`status` OData properties and reads domain names from `id`; after connecting, the current department's assignable default licenses are selected automatically once tenant seat data is available. |
 | `1.2.0` | `2026-12-28` | Tenant-derived license catalog (no hard-coded licenses), prominent GitHub repository button, Temporary Access Pass, lifecycle/start-date attributes, copy access from a colleague, CSV bulk onboarding, retry with exponential backoff and resume failed steps, approval ticket and optional webhook hand-off, plan export, and the `/v1.0` Graph URI normalization fix. |
 | `1.1.0` | `2026-12-26` | Logging and branding options: regional log naming, changeable log folder, configurable company logo, memorable passwords, permission profiles with per-operation readiness, advisory Entra ID role detection with greyed-out sections, partial-success labels with Graph error code and remediation, contractor group handling and hidden group-assigned licences, compact no-scroll layout, About links, and 158-test Pester suite. |

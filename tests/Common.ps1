@@ -21,7 +21,7 @@ foreach ($definition in $functionDefinitions) {
 
 # Script-scope constants normally initialised at the top of the application script.
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.2.1'
+$script:ToolVersion = '1.2.2'
 $script:ReleaseDate = '2026-12-29'
 $script:SupportedSchemaVersion = '1.0'
 $script:MaxUsernameCandidateCount = 80

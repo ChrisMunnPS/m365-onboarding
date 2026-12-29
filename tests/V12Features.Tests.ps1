@@ -363,7 +363,7 @@ Describe 'v1.2.0 configuration options' {
 
     It 'keeps the schema, VERSION and CSV template in step with the current release' {
         $root = Split-Path $PSScriptRoot -Parent
-        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.2.1'
+        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.2.2'
 
         $schema = Get-Content -LiteralPath (Join-Path $root 'onboarding-config.schema.json') -Raw | ConvertFrom-Json
         $optionNames = @($schema.properties.options.properties.PSObject.Properties.Name)
@@ -1103,6 +1103,14 @@ Describe 'Tenant domain discovery and connection regression' {
                 }
             }
             if ($Method -eq 'GET' -and $path -match '^/subscribedSkus(\?|$)') {
+                $select = ''
+                if ($Uri -match '[?&]\$select=([^&]+)') { $select = [uri]::UnescapeDataString($Matches[1]) }
+                $valid = @('id', 'skuId', 'skuPartNumber', 'appliesTo', 'consumedUnits', 'capabilityStatus', 'prepaidUnits', 'servicePlans', 'subscriptionIds', 'accountId')
+                foreach ($prop in @($select -split ',' | Where-Object { $_ })) {
+                    if ($valid -notcontains $prop) {
+                        throw ('Response status code does not indicate success: BadRequest (Bad Request). Parsing OData Select and Expand failed: Could not find a property named ''{0}'' on type ''microsoft.graph.subscribedSku''.' -f $prop)
+                    }
+                }
                 return [pscustomobject]@{
                     value = @(
                         [pscustomobject]@{
@@ -1176,6 +1184,11 @@ Describe 'Tenant domain discovery and connection regression' {
         @($tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ }) | Should -Contain 'chrismunnlabs.com'
         @($tenant.Domains | ForEach-Object { Get-OnboardDomainName -Domain $_ }) | Should -Contain 'chrismunnlabs.onmicrosoft.com'
 
+        $skuQuery = @($script:ConnectCalls | Where-Object { $_.Uri -match '/subscribedSkus\?' })
+        @($skuQuery).Count | Should -Be 1
+        $skuQuery[0].Uri | Should -Match '\$select=id,skuId,skuPartNumber,appliesTo,consumedUnits,capabilityStatus,prepaidUnits$'
+        $skuQuery[0].Uri | Should -Not -Match '(^|[?&,])enabled([&,]|$)'
+
         $tenant.SkuError | Should -BeNullOrEmpty
         @($tenant.Skus).Count | Should -Be 1
         $tenant.Skus[0].SkuPartNumber | Should -Be 'SPE_E3'
@@ -1191,5 +1204,27 @@ Describe 'Tenant domain discovery and connection regression' {
 
         ($script:ConnectLogs -join "`n") | Should -Match 'Verified domains loaded: chrismunnlabs\.onmicrosoft\.com, chrismunnlabs\.com'
         ($script:ConnectLogs -join "`n") | Should -Match 'License inventory loaded: 1 SKU part number\(s\)\.'
+    }
+
+    It 'explains missing license selection with the inventory or connection reason' {
+        $cfg = Get-OnboardSampleConfig
+        $form = New-OnboardTestForm
+        $form.LicenseKeys = @()
+        $check = New-OnboardTestUsernameCheck -Form $form
+
+        $skuErrorSync = New-OnboardFakeSync -Config $cfg
+        $skuErrorSync.Tenant.SkuError = 'BadRequest: inventory query failed'
+        $plan = Get-OnboardPlan -Form $form -Config $cfg -Sync $skuErrorSync -UsernameCheck $check
+        ($plan.Errors -join ' ') | Should -Match 'Select at least one license'
+        ($plan.Errors -join ' ') | Should -Match 'License inventory could not be loaded from Microsoft Graph: BadRequest: inventory query failed'
+
+        $disconnected = New-OnboardFakeSync -Config $cfg -Disconnected
+        $planDisconnected = Get-OnboardPlan -Form $form -Config $cfg -Sync $disconnected -UsernameCheck $check
+        ($planDisconnected.Errors -join ' ') | Should -Match 'Connect to Microsoft Graph to load assignable licenses'
+
+        $noSkus = New-OnboardFakeSync -Config $cfg
+        $noSkus.Tenant.Skus = @()
+        $planNoSkus = Get-OnboardPlan -Form $form -Config $cfg -Sync $noSkus -UsernameCheck $check
+        ($planNoSkus.Errors -join ' ') | Should -Match 'No assignable licenses were found in the connected tenant'
     }
 }

@@ -5,6 +5,15 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-29
+
+### Fixed
+- **License inventory failed to load from Microsoft Graph:** the `/subscribedSkus` query requested `enabled`, which is not a property on `microsoft.graph.subscribedSku` (`Parsing OData Select and Expand failed: Could not find a property named 'enabled' on type 'microsoft.graph.subscribedSku'`). Each SKU's enabled seat count is nested in `prepaidUnits.enabled`, so the query now selects only valid properties. This restores tenant-derived assignable licenses and allows the post-connect department defaults to be selected, fixing the remaining "Select at least one license" validation block.
+- **License validation now explains inventory failures:** when no license is selected, the plan validation message appends the reason assignable licenses are unavailable (not connected, inventory query failed, or the tenant has no assignable licenses) instead of only saying "Select at least one license".
+
+### Added
+- Connection regression coverage for the `/subscribedSkus` OData property list (the fake Graph layer rejects invalid properties such as `enabled`) and for the license validation diagnostics. Pester suite: **245 passed, 0 failed**.
+
 ## [1.2.1] - 2026-12-29
 
 ### Fixed
