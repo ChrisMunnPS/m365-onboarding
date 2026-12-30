@@ -9,55 +9,65 @@ Describe 'Get-OnboardLogPath' {
         $script:At = [datetime]::new(2026, 12, 25, 2, 31, 0)
     }
 
-    It 'uses the regional short-date pattern, HHmm time and a year/month folder for the UK example' {
+    It 'uses the regional short-date pattern, HHmm time and a year/month-name folder for the UK example' {
         $dir = Join-Path $TestDrive 'uk-logs'
         $path = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $path | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231.log')
+        $path | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231.log')
     }
 
     It 'uses the regional short-date pattern for US culture' {
         $dir = Join-Path $TestDrive 'us-logs'
         $path = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-US'))
-        $path | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_12252026_0231.log')
+        $path | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_12252026_0231.log')
     }
 
     It 'uses the regional short-date pattern for Spanish culture' {
         $dir = Join-Path $TestDrive 'es-logs'
         $path = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('es-ES'))
-        $path | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231.log')
+        $path | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231.log')
     }
 
     It 'preserves dots and other username schemes in the file name' {
         $dir = Join-Path $TestDrive 'scheme-logs'
         $dot = Get-OnboardLogPath -Directory $dir -UserName 'john.doe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $dot | Should -Be (Join-Path $dir '2026\12\john.doe_onboarding_25122026_0231.log')
+        $dot | Should -Be (Join-Path $dir '2026\December\john.doe_onboarding_25122026_0231.log')
         $reverse = Get-OnboardLogPath -Directory $dir -UserName 'doej' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-US'))
-        $reverse | Should -Be (Join-Path $dir '2026\12\doej_onboarding_12252026_0231.log')
+        $reverse | Should -Be (Join-Path $dir '2026\December\doej_onboarding_12252026_0231.log')
     }
 
     It 'supports a different extension for the JSON summary beside the log' {
         $dir = Join-Path $TestDrive 'json-logs'
         $path = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB')) -Extension '.json'
-        $path | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231.json')
+        $path | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231.json')
     }
 
     It 'adds a numeric suffix when a log or json file with the same name already exists' {
         $dir = Join-Path $TestDrive 'collision-logs'
-        $folder = Join-Path $dir '2026\12'
+        $folder = Join-Path $dir '2026\December'
         $null = New-Item -ItemType Directory -Path $folder -Force
         $first = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $first | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231.log')
+        $first | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231.log')
         Set-Content -LiteralPath $first -Value 'x'
         $second = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $second | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231_2.log')
+        $second | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231_2.log')
         Set-Content -LiteralPath $second -Value 'x'
         $third = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $third | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_25122026_0231_3.log')
+        $third | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_25122026_0231_3.log')
         # A JSON summary with the same base name also triggers the next suffix for both extensions.
         $jsonOnly = Get-OnboardLogPath -Directory $dir -UserName 'amy.chen' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
         Set-Content -LiteralPath ([System.IO.Path]::ChangeExtension($jsonOnly, '.json')) -Value '{}'
         $nextJson = Get-OnboardLogPath -Directory $dir -UserName 'amy.chen' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB')) -Extension '.json'
-        $nextJson | Should -Be (Join-Path $dir '2026\12\amy.chen_onboarding_25122026_0231_2.json')
+        $nextJson | Should -Be (Join-Path $dir '2026\December\amy.chen_onboarding_25122026_0231_2.json')
+    }
+
+    It 'uses the invariant English month name for the month folder regardless of date culture' {
+        $dir = Join-Path $TestDrive 'month-name-logs'
+        $at = [datetime]::new(2027, 1, 5, 9, 5, 0)
+        $path = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $at -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('de-DE'))
+        $path | Should -Be (Join-Path $dir '2027\January\jdoe_onboarding_05012027_0905.log')
+
+        $usPath = Get-OnboardLogPath -Directory $dir -UserName 'jdoe' -At $at -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-US'))
+        $usPath | Should -Be (Join-Path $dir '2027\January\jdoe_onboarding_01052027_0905.log')
     }
 
     It 'does not create folders when building the path' {
@@ -75,10 +85,10 @@ Describe 'Get-OnboardLogPath' {
     It 'sanitises the username and falls back to user when nothing usable remains' {
         $dir = Join-Path $TestDrive 'name-logs'
         $path = Get-OnboardLogPath -Directory $dir -UserName 'Jane Doe/Admin:*?' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $path | Should -Be (Join-Path $dir '2026\12\JaneDoeAdmin_onboarding_25122026_0231.log')
+        $path | Should -Be (Join-Path $dir '2026\December\JaneDoeAdmin_onboarding_25122026_0231.log')
 
         $fallback = Get-OnboardLogPath -Directory $dir -UserName '***' -At $script:At -Culture ([System.Globalization.CultureInfo]::GetCultureInfo('en-GB'))
-        $fallback | Should -Be (Join-Path $dir '2026\12\user_onboarding_25122026_0231.log')
+        $fallback | Should -Be (Join-Path $dir '2026\December\user_onboarding_25122026_0231.log')
     }
 }
 

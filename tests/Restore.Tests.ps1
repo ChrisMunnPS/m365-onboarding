@@ -13,18 +13,23 @@ Describe 'v1.3.0 artifact naming and culture-dated run folders' {
         $script:EnCa = [System.Globalization.CultureInfo]::GetCultureInfo('en-CA')
     }
 
-    It 'formats culture short-date digits with separators removed' {
+    It 'formats culture short-date digits with separators removed and two-digit day and month' {
         Get-OnboardCultureDateDigits -At $script:At -Culture $script:EnGb | Should -Be '25122026'
         Get-OnboardCultureDateDigits -At $script:At -Culture $script:EnUs | Should -Be '12252026'
         Get-OnboardCultureDateDigits -At $script:At -Culture $script:EsEs | Should -Be '25122026'
         Get-OnboardCultureDateDigits -At $script:At -Culture $script:EnCa | Should -Be '20261225'
         Get-OnboardCultureDateDigits -At ([datetime]::new(2026, 12, 29, 1, 25, 0)) -Culture $script:EnGb | Should -Be '29122026'
+        Get-OnboardCultureDateDigits -At ([datetime]::new(2026, 12, 5, 1, 25, 0)) -Culture $script:EnGb | Should -Be '05122026'
+        # US regional order is kept, but the day and month are padded to two digits.
+        Get-OnboardCultureDateDigits -At ([datetime]::new(2026, 12, 5, 1, 25, 0)) -Culture $script:EnUs | Should -Be '12052026'
+        Get-OnboardCultureDateDigits -At ([datetime]::new(2027, 1, 5, 9, 5, 0)) -Culture $script:EnUs | Should -Be '01052027'
+        Get-OnboardCultureDateDigits -At ([datetime]::new(2027, 1, 5, 9, 5, 0)) -Culture $script:EnCa | Should -Be '20270105'
     }
 
-    It 'builds culture-independent year and numeric month folders without creating them' {
+    It 'builds culture-independent year and English month-name folders without creating them' {
         $dir = Join-Path $TestDrive 'folder-check'
-        Get-OnboardArtifactFolder -Directory $dir -At $script:At | Should -Be (Join-Path $dir '2026\12')
-        Get-OnboardArtifactFolder -Directory $dir -At ([datetime]::new(2027, 1, 2, 0, 5, 0)) | Should -Be (Join-Path $dir '2027\01')
+        Get-OnboardArtifactFolder -Directory $dir -At $script:At | Should -Be (Join-Path $dir '2026\December')
+        Get-OnboardArtifactFolder -Directory $dir -At ([datetime]::new(2027, 1, 2, 0, 5, 0)) | Should -Be (Join-Path $dir '2027\January')
         (Test-Path -LiteralPath $dir) | Should -BeFalse
     }
 
@@ -32,16 +37,16 @@ Describe 'v1.3.0 artifact naming and culture-dated run folders' {
         $dir = Join-Path $TestDrive 'run-artifacts'
         $at = [datetime]::new(2026, 12, 29, 1, 25, 0)
         $base = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'jdoe' -At $at -Culture $script:EnGb
-        $base | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_29122026_0125')
+        $base | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_29122026_0125')
         (Test-Path -LiteralPath $dir) | Should -BeFalse
 
         $dot = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'john.doe' -At $at -Culture $script:EnUs
-        $dot | Should -Be (Join-Path $dir '2026\12\john.doe_onboarding_12292026_0125')
+        $dot | Should -Be (Join-Path $dir '2026\December\john.doe_onboarding_12292026_0125')
 
         $reverse = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'doej' -At $at -Culture $script:EsEs
-        $reverse | Should -Be (Join-Path $dir '2026\12\doej_onboarding_29122026_0125')
+        $reverse | Should -Be (Join-Path $dir '2026\December\doej_onboarding_29122026_0125')
 
-        Get-OnboardLogPath -Directory $dir -UserName 'doej' -At $at -Culture $script:EsEs -Extension 'json' | Should -Be (Join-Path $dir '2026\12\doej_onboarding_29122026_0125.json')
+        Get-OnboardLogPath -Directory $dir -UserName 'doej' -At $at -Culture $script:EsEs -Extension 'json' | Should -Be (Join-Path $dir '2026\December\doej_onboarding_29122026_0125.json')
     }
 
     It 'sanitises username tokens while preserving dots and caps very long names at 64 characters' {
@@ -54,17 +59,17 @@ Describe 'v1.3.0 artifact naming and culture-dated run folders' {
 
     It 'adds a numeric suffix when either the log or the JSON summary already exists' {
         $dir = Join-Path $TestDrive 'run-collision'
-        $folder = Join-Path $dir '2026\12'
+        $folder = Join-Path $dir '2026\December'
         $null = New-Item -ItemType Directory -Path $folder -Force
         $at = [datetime]::new(2026, 12, 29, 1, 25, 0)
         $first = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'jdoe' -At $at -Culture $script:EnGb
-        $first | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_29122026_0125')
+        $first | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_29122026_0125')
         Set-Content -LiteralPath ($first + '.log') -Value 'x'
         $second = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'jdoe' -At $at -Culture $script:EnGb
-        $second | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_29122026_0125_2')
+        $second | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_29122026_0125_2')
         Set-Content -LiteralPath ($second + '.json') -Value '{}'
         $third = Get-OnboardRunArtifactBasePath -Directory $dir -UserName 'jdoe' -At $at -Culture $script:EnGb
-        $third | Should -Be (Join-Path $dir '2026\12\jdoe_onboarding_29122026_0125_3')
+        $third | Should -Be (Join-Path $dir '2026\December\jdoe_onboarding_29122026_0125_3')
     }
 
     It 'switches the active log to a new year/month artifact with a header and returns the shared base path' {
@@ -72,17 +77,17 @@ Describe 'v1.3.0 artifact naming and culture-dated run folders' {
         $sync = @{ LogDirectory = $dir; LogFile = ''; LogQueue = $null }
         $at = [datetime]::new(2026, 12, 29, 1, 25, 0)
         $base = Switch-OnboardRunLog -Sync $sync -UserName 'john.doe' -Note 'Unit test run note' -At $at -Culture $script:EnGb
-        $base | Should -Be (Join-Path $dir '2026\12\john.doe_onboarding_29122026_0125')
+        $base | Should -Be (Join-Path $dir '2026\December\john.doe_onboarding_29122026_0125')
         $sync.LogFile | Should -Be ($base + '.log')
         (Test-Path -LiteralPath $sync.LogFile) | Should -BeTrue
         $raw = Get-Content -LiteralPath $sync.LogFile -Raw
-        $raw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.3\.0'
+        $raw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.4\.0'
         $raw | Should -Match 'Unit test run note'
         $raw | Should -Match 'Log file :'
-        (Test-Path -LiteralPath (Join-Path $dir '2026\12')) | Should -BeTrue
+        (Test-Path -LiteralPath (Join-Path $dir '2026\December')) | Should -BeTrue
 
         $secondBase = Switch-OnboardRunLog -Sync $sync -UserName 'john.doe' -At $at -Culture $script:EnGb
-        $secondBase | Should -Be (Join-Path $dir '2026\12\john.doe_onboarding_29122026_0125_2')
+        $secondBase | Should -Be (Join-Path $dir '2026\December\john.doe_onboarding_29122026_0125_2')
         $sync.LogFile | Should -Be ($secondBase + '.log')
     }
 }
@@ -107,6 +112,9 @@ Describe 'ConvertFrom-OnboardRestoreSnapshot' {
         $s.Tool | Should -Be 'M365-Onboarding-GUI'
         $s.ToolVersion | Should -Be '1.3.0'
         $s.ExportedAt | Should -Be '2026-12-20T10:00:00.0000000+00:00'
+        $s.Source | Should -Be 'PermissionsSnapshot'
+        $s.SourceOutcome | Should -Be ''
+        $s.SourceRunId | Should -Be ''
         $s.User.Id | Should -Be 'snapshot-user-id'
         $s.User.DisplayName | Should -Be 'John Doe'
         $s.User.UserPrincipalName | Should -Be 'jdoe@contoso.com'
@@ -251,6 +259,170 @@ Describe 'ConvertFrom-OnboardRestoreSnapshot' {
         $badId = ConvertFrom-OnboardRestoreSnapshot -Json '{"User":{"userPrincipalName":"jdoe@contoso.com"},"Manager":{"id":"bad id"}}'
         $badId.Ok | Should -BeFalse
         $badId.Error | Should -Match 'has an invalid id'
+    }
+}
+
+Describe 'ConvertFrom-OnboardRestoreSnapshot with onboarding creation JSON' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+    }
+
+    It 'maps a completed creation run summary to the snapshot shape' {
+        $doc = New-OnboardTestRunSummaryDoc -RunId '20261230_010857-43cba0a1' -CompletedAt '2026-12-30T01:08:59.3873956+00:00' -Licenses @(
+            [ordered]@{ Key = 'm365-e3'; DisplayName = 'Microsoft 365 E3'; SkuPartNumber = 'SPE_E3'; SkuId = 'sku-m365-e3'; DisabledPlans = @('SWAY', 'INTUNE_SMBIZ') },
+            [ordered]@{ Key = 'power-bi-pro'; DisplayName = 'Power BI Pro'; SkuPartNumber = 'POWER_BI_PRO'; SkuId = 'sku-power-bi-pro'; DisabledPlans = @() }
+        ) -Groups @(
+            [ordered]@{ Key = 'all-staff'; Id = 'group-1'; DisplayName = 'All Staff' },
+            [ordered]@{ Key = 'it-team'; Id = 'group-2'; DisplayName = 'IT Team' }
+        )
+        $r = ConvertFrom-OnboardRestoreSnapshot -Json ($doc | ConvertTo-Json -Depth 12)
+        $r.Ok | Should -BeTrue
+        $r.Error | Should -BeNullOrEmpty
+        $s = $r.Snapshot
+        $s.Source | Should -Be 'OnboardingRun'
+        $s.SourceOutcome | Should -Be 'Created'
+        $s.SourceRunId | Should -Be '20261230_010857-43cba0a1'
+        $s.Tool | Should -Be 'M365-Onboarding-GUI'
+        $s.ToolVersion | Should -Be '1.4.0'
+        $s.ExportedAt | Should -Be '2026-12-30T01:08:59.3873956+00:00'
+        $s.User.Id | Should -Be 'created-user-id'
+        $s.User.DisplayName | Should -Be 'John Doe'
+        $s.User.UserPrincipalName | Should -Be 'jdoe@contoso.com'
+        $s.User.MailNickname | Should -Be 'jdoe'
+        $s.User.AccountEnabled | Should -BeTrue
+        @($s.Licenses).Count | Should -Be 2
+        $s.Licenses[0].SkuId | Should -Be 'sku-m365-e3'
+        $s.Licenses[0].SkuPartNumber | Should -Be 'SPE_E3'
+        (@($s.Licenses[0].DisabledPlans) -join ', ') | Should -Be 'SWAY, INTUNE_SMBIZ'
+        $s.Licenses[1].SkuId | Should -Be 'sku-power-bi-pro'
+        $s.Licenses[1].SkuPartNumber | Should -Be 'POWER_BI_PRO'
+        @($s.Licenses[1].DisabledPlans).Count | Should -Be 0
+        @($s.Groups).Count | Should -Be 2
+        $s.Groups[0].Id | Should -Be 'group-1'
+        $s.Groups[0].DisplayName | Should -Be 'All Staff'
+        $s.Groups[0].Dynamic | Should -BeFalse
+        $s.Groups[0].Synced | Should -BeFalse
+        $s.Groups[0].RoleAssignable | Should -BeFalse
+        $s.Groups[1].Id | Should -Be 'group-2'
+        $s.Manager.Id | Should -Be 'manager-1'
+        $s.Manager.DisplayName | Should -Be 'Morgan Manager'
+        $s.Manager.UserPrincipalName | Should -Be 'mmanager@contoso.com'
+    }
+
+    It 'accepts CreatedWithWarnings and falls back to the Request identity when CreatedUser is missing' {
+        $doc = New-OnboardTestRunSummaryDoc -Outcome 'CreatedWithWarnings' -NoCreatedUser -AccountEnabled $false -NoManager -Licenses @() -Groups @() -Upn 'Jane.Intern@Contoso.COM' -MailNickname 'jane.intern' -DisplayName 'Jane Intern'
+        $s = (ConvertFrom-OnboardRestoreSnapshot -Json ($doc | ConvertTo-Json -Depth 12)).Snapshot
+        $s.Source | Should -Be 'OnboardingRun'
+        $s.SourceOutcome | Should -Be 'CreatedWithWarnings'
+        $s.User.Id | Should -Be ''
+        $s.User.UserPrincipalName | Should -Be 'jane.intern@contoso.com'
+        $s.User.MailNickname | Should -Be 'jane.intern'
+        $s.User.DisplayName | Should -Be 'Jane Intern'
+        $s.User.AccountEnabled | Should -BeFalse
+        @($s.Licenses).Count | Should -Be 0
+        @($s.Groups).Count | Should -Be 0
+        $s.Manager | Should -BeNullOrEmpty
+    }
+
+    It 'prefers CreatedUser identity, defaults a missing AccountEnabled to true and falls back to StartedAt' {
+        $doc = New-OnboardTestRunSummaryDoc
+        $doc['CreatedUser'] = [ordered]@{ Id = 'actual-id'; DisplayName = 'Created Display'; UserPrincipalName = 'Created.Upn@Contoso.COM'; MailNickname = 'created.nick' }
+        $doc['Request']['UserPrincipalName'] = 'requested@contoso.com'
+        $doc['Request']['MailNickname'] = 'requested'
+        $doc['Request']['DisplayName'] = 'Requested Display'
+        $doc['Request'].Remove('AccountEnabled')
+        $doc.Remove('CompletedAt')
+        $s = ConvertTo-OnboardTestSnapshot -Doc $doc
+        $s.User.Id | Should -Be 'actual-id'
+        $s.User.DisplayName | Should -Be 'Created Display'
+        $s.User.UserPrincipalName | Should -Be 'created.upn@contoso.com'
+        $s.User.MailNickname | Should -Be 'created.nick'
+        $s.User.AccountEnabled | Should -BeTrue
+        $s.ExportedAt | Should -Be '2026-12-30T01:08:57.6039166+00:00'
+    }
+
+    It 'rejects creation run JSON that is not a completed creation' {
+        $dry = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Outcome 'DryRun')
+        $dry.Ok | Should -BeFalse
+        $dry.Error | Should -Match 'Outcome "DryRun"'
+        $dry.Error | Should -Match 'cannot be restored'
+        $failed = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Outcome 'Failed')
+        $failed.Ok | Should -BeFalse
+        $failed.Error | Should -Match 'Outcome "Failed"'
+        $doc = New-OnboardTestRunSummaryDoc
+        $doc.Remove('Outcome')
+        $missing = ConvertFrom-OnboardRestoreSnapshot -Json ($doc | ConvertTo-Json -Depth 12)
+        $missing.Ok | Should -BeFalse
+        $missing.Error | Should -Match 'has no Outcome'
+    }
+
+    It 'rejects malformed creation run JSON structures' {
+        $badRequest = ConvertFrom-OnboardRestoreSnapshot -Json '{"Outcome":"Created","Request":"not-an-object"}'
+        $badRequest.Ok | Should -BeFalse
+        $badRequest.Error | Should -Match 'missing a valid "Request" object'
+
+        $noIdentity = New-OnboardTestRunSummaryDoc -NoCreatedUser -Upn '' -MailNickname ''
+        $noIdentityResult = ConvertFrom-OnboardRestoreSnapshot -Json ($noIdentity | ConvertTo-Json -Depth 12)
+        $noIdentityResult.Ok | Should -BeFalse
+        $noIdentityResult.Error | Should -Match 'must include userPrincipalName or mailNickname'
+
+        $badUpn = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Upn 'not-a-upn')
+        $badUpn.Ok | Should -BeFalse
+        $badUpn.Error | Should -Match 'onboarding run JSON userPrincipalName "not-a-upn" is not a valid UPN'
+
+        $doc = New-OnboardTestRunSummaryDoc
+        $doc['Request']['Licenses'] = [ordered]@{ SkuId = 'sku-m365-e3' }
+        $licNotArray = ConvertFrom-OnboardRestoreSnapshot -Json ($doc | ConvertTo-Json -Depth 12)
+        $licNotArray.Ok | Should -BeFalse
+        $licNotArray.Error | Should -Match '"Request\.Licenses" property must be a JSON array'
+
+        $dup = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Licenses @(
+                [ordered]@{ Key = 'a'; SkuId = 'sku-1'; SkuPartNumber = 'SPE_E3' },
+                [ordered]@{ Key = 'b'; SkuId = 'SKU-1'; SkuPartNumber = 'SPE_E3' }
+            ))
+        $dup.Ok | Should -BeFalse
+        $dup.Error | Should -Match 'duplicates another entry'
+
+        $noSku = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Licenses @([ordered]@{ Key = 'a'; DisplayName = 'No SKU' }))
+        $noSku.Ok | Should -BeFalse
+        $noSku.Error | Should -Match 'must include skuId or skuPartNumber'
+
+        $badSku = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Licenses @([ordered]@{ SkuId = 'bad sku/id' }))
+        $badSku.Ok | Should -BeFalse
+        $badSku.Error | Should -Match 'invalid skuId'
+
+        $doc = New-OnboardTestRunSummaryDoc
+        $doc['Request']['Groups'] = 'not-an-array'
+        $grpNotArray = ConvertFrom-OnboardRestoreSnapshot -Json ($doc | ConvertTo-Json -Depth 12)
+        $grpNotArray.Ok | Should -BeFalse
+        $grpNotArray.Error | Should -Match '"Request\.Groups" property must be a JSON array'
+
+        $grpNoId = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Groups @([ordered]@{ Key = 'all-staff'; DisplayName = 'All Staff' }))
+        $grpNoId.Ok | Should -BeFalse
+        $grpNoId.Error | Should -Match 'must include the group id'
+
+        $mgrNotObject = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Manager 'manager-1')
+        $mgrNotObject.Ok | Should -BeFalse
+        $mgrNotObject.Error | Should -Match '"Request\.Manager" property must be a JSON object or null'
+
+        $mgrNoId = ConvertFrom-OnboardRestoreSnapshot -Json (New-OnboardTestRunSummaryJson -Manager ([ordered]@{ DisplayName = 'Morgan' }))
+        $mgrNoId.Ok | Should -BeFalse
+        $mgrNoId.Error | Should -Match '"Request\.Manager" object must include the manager id'
+    }
+
+    It 'plans a restore from a creation JSON using the same rules as a snapshot' {
+        $snap = ConvertTo-OnboardTestSnapshot -Doc (New-OnboardTestRunSummaryDoc -AccountEnabled $true -Licenses @(
+                [ordered]@{ Key = 'm365-e3'; SkuId = 'sku-m365-e3'; SkuPartNumber = 'SPE_E3'; DisabledPlans = @('SWAY') }
+            ) -Groups @(
+                [ordered]@{ Key = 'all-staff'; Id = 'group-1'; DisplayName = 'All Staff' }
+            ) -Manager ([ordered]@{ Id = 'manager-1'; DisplayName = 'Morgan Manager'; UserPrincipalName = 'mmanager@contoso.com' }))
+        $catalog = @([pscustomobject]@{ DisplayName = 'Microsoft 365 E3'; SkuPartNumber = 'SPE_E3'; SkuId = 'sku-m365-e3'; Available = 20; Assignable = $true; Detail = '20 of 25 seat(s) available' })
+        $plan = Get-OnboardRestorePlan -Snapshot $snap -Catalog $catalog -CurrentLicenses @() -CurrentGroupIds @() -CurrentAccountEnabled $false -CurrentManagerId ''
+        (@($plan.Actions | ForEach-Object { $_.Type }) -join ', ') | Should -Be 'EnableAccount, AssignLicense, AddGroup, SetManager'
+        @($plan.Warnings).Count | Should -Be 0
+        $licenseAction = @($plan.Actions | Where-Object { $_.Type -eq 'AssignLicense' })[0]
+        $licenseAction.SkuId | Should -Be 'sku-m365-e3'
+        (@($licenseAction.DisabledPlans) -join ', ') | Should -Be 'SWAY'
     }
 }
 
@@ -496,7 +668,7 @@ Describe 'Get-OnboardUserPermissionSnapshot' {
         $snap = Get-OnboardUserPermissionSnapshot -Sync $sync -Upn 'jane.intern@contoso.com'
 
         $snap.Tool | Should -Be 'M365-Onboarding-GUI'
-        $snap.ToolVersion | Should -Be '1.3.0'
+        $snap.ToolVersion | Should -Be '1.4.0'
         $snap.ExportedAt | Should -Match '^\d{4}-\d{2}-\d{2}T'
         $snap.User.Id | Should -Be 'source-user-id'
         $snap.User.DisplayName | Should -Be 'Jane Intern'
@@ -689,7 +861,7 @@ Describe 'Invoke-OnboardUserRestore' {
 
         function Get-ExpectedRunFolder {
             $now = Get-Date
-            return (Join-Path $script:LogDir (Join-Path $now.ToString('yyyy', [System.Globalization.CultureInfo]::InvariantCulture) $now.ToString('MM', [System.Globalization.CultureInfo]::InvariantCulture)))
+            return (Join-Path $script:LogDir (Join-Path $now.ToString('yyyy', [System.Globalization.CultureInfo]::InvariantCulture) $now.ToString('MMMM', [System.Globalization.CultureInfo]::InvariantCulture)))
         }
     }
 
@@ -742,14 +914,14 @@ Describe 'Invoke-OnboardUserRestore' {
         (Test-Path -LiteralPath $result.SummaryPath) | Should -BeTrue
 
         $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
-        $logRaw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.3\.0'
+        $logRaw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.4\.0'
         $logRaw | Should -Match 'Starting permission restore for jane\.intern@contoso\.com'
         $logRaw | Should -Match 'DRYRUN'
         $logRaw | Should -Match 'Assign license Microsoft 365 E3 \(SPE_E3\)'
         $logRaw | Should -Match 'Restore dry run complete for jane\.intern@contoso\.com: 4 action\(s\) previewed, no changes made\.'
 
         $summary = Get-Content -LiteralPath $result.SummaryPath -Raw | ConvertFrom-Json
-        $summary.ToolVersion | Should -Be '1.3.0'
+        $summary.ToolVersion | Should -Be '1.4.0'
         $summary.Outcome | Should -Be 'DryRun'
         $summary.Mode | Should -Be 'DryRun'
         $summary.Request.Action | Should -Be 'RestorePermissions'
@@ -834,6 +1006,70 @@ Describe 'Invoke-OnboardUserRestore' {
             ([System.IO.Path]::GetDirectoryName($result.SummaryPath)) | Should -Be $expectedFolder
             ([System.IO.Path]::GetFileName($result.SummaryPath)) | Should -Match (([string]$case.Pattern) -replace 'log\$', 'json$')
         }
+    }
+
+    It 'restores access live from an onboarding creation JSON and records its source in the summary' {
+        $sync = New-RestoreTestSync -Config (Get-OnboardSampleConfig)
+        $json = New-OnboardTestRunSummaryJson -Upn 'jane.intern@contoso.com' -MailNickname 'jane.intern' -AccountEnabled $true -RunId '20261230_010857-43cba0a1' -Outcome 'Created' -Licenses @(
+            [ordered]@{ Key = 'm365-e3'; DisplayName = 'Microsoft 365 E3'; SkuPartNumber = 'SPE_E3'; SkuId = 'sku-m365-e3'; DisabledPlans = @('SWAY') }
+        ) -Groups @(
+            [ordered]@{ Key = 'all-staff'; Id = 'group-safe-1'; DisplayName = 'All Staff' }
+        ) -Manager ([ordered]@{ Id = 'manager-1'; DisplayName = 'Morgan Manager'; UserPrincipalName = 'mmanager@contoso.com' })
+
+        $result = Invoke-OnboardUserRestore -Sync $sync -Request (New-RestoreTestRequest -SnapshotJson $json -DryRun $false -Confirmation 'jane.intern@contoso.com')
+
+        $result.Outcome | Should -Be 'Restored'
+        $result.Mode | Should -Be 'Live'
+        @($result.Errors).Count | Should -Be 0
+        @($result.Warnings).Count | Should -Be 0
+        (@($result.Steps | ForEach-Object { $_.Key }) -join ', ') | Should -Be 'account:enable, license:sku-m365-e3, group:group-safe-1, manager'
+        (@($result.Steps | ForEach-Object { $_.Status }) -join ', ') | Should -Be 'Success, Success, Success, Success'
+
+        @($script:GraphCalls | Where-Object { $_.Method -eq 'PATCH' -and $_.Uri -eq '/users/target-user-id' }).Count | Should -Be 1
+        $assign = @($script:GraphCalls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -eq '/users/target-user-id/assignLicense' })
+        $assign.Count | Should -Be 1
+        $assignBody = $assign[0].Body | ConvertFrom-Json
+        $assignBody.addLicenses[0].skuId | Should -Be 'sku-m365-e3'
+        (@($assignBody.addLicenses[0].disabledPlans) -join ',') | Should -Be 'SWAY'
+        @($script:GraphCalls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -eq '/groups/group-safe-1/members/$ref' }).Count | Should -Be 1
+        @($script:GraphCalls | Where-Object { $_.Method -eq 'PUT' -and $_.Uri -eq '/users/target-user-id/manager/$ref' }).Count | Should -Be 1
+
+        $summary = Get-Content -LiteralPath $result.SummaryPath -Raw | ConvertFrom-Json
+        $summary.Request.Action | Should -Be 'RestorePermissions'
+        $summary.Request.SnapshotSource | Should -Be 'OnboardingRun'
+        $summary.Request.SnapshotOutcome | Should -Be 'Created'
+        $summary.Request.SnapshotRunId | Should -Be '20261230_010857-43cba0a1'
+        $summary.Request.SnapshotToolVersion | Should -Be '1.4.0'
+        $summary.Request.SnapshotUserPrincipalName | Should -Be 'jane.intern@contoso.com'
+        $exportedRaw = $summary.Request.SnapshotExportedAt
+        $exportedText = if ($exportedRaw -is [datetime]) { $exportedRaw.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture) } else { [string]$exportedRaw }
+        $exportedText | Should -Match '^2026-12-30T01:08:59'
+    }
+
+    It 'skips a group from a creation JSON when the live group is dynamic' {
+        $script:LiveGroups['group-safe-1'] = [pscustomobject]@{ id = 'group-safe-1'; displayName = 'Dynamic Sales'; groupTypes = @('DynamicMembership'); membershipRule = 'user.department -eq "Sales"'; onPremisesSyncEnabled = $null; isAssignableToRole = $false }
+        $sync = New-RestoreTestSync -Config (Get-OnboardSampleConfig)
+        $json = New-OnboardTestRunSummaryJson -Upn 'jane.intern@contoso.com' -MailNickname 'jane.intern' -AccountEnabled $true -Licenses @() -Groups @(
+            [ordered]@{ Key = 'all-staff'; Id = 'group-safe-1'; DisplayName = 'All Staff' }
+        ) -Manager ([ordered]@{ Id = 'manager-1'; DisplayName = 'Morgan Manager'; UserPrincipalName = 'mmanager@contoso.com' })
+
+        $result = Invoke-OnboardUserRestore -Sync $sync -Request (New-RestoreTestRequest -SnapshotJson $json -DryRun $false -Confirmation 'jane.intern@contoso.com')
+
+        $result.Outcome | Should -Be 'RestoredWithWarnings'
+        ($result.Warnings -join ' ') | Should -Match 'has dynamic membership'
+        @($script:GraphCalls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -like '/groups/*/members/*' }).Count | Should -Be 0
+    }
+
+    It 'rejects a dry-run creation JSON as a restore source without any Graph call' {
+        $sync = New-RestoreTestSync -Config (Get-OnboardSampleConfig)
+        $json = New-OnboardTestRunSummaryJson -Upn 'jane.intern@contoso.com' -Outcome 'DryRun'
+
+        $result = Invoke-OnboardUserRestore -Sync $sync -Request (New-RestoreTestRequest -SnapshotJson $json -DryRun $true)
+
+        $result.Outcome | Should -Be 'Failed'
+        ($result.Errors -join ' ') | Should -Match 'Outcome "DryRun"'
+        @($script:GraphCalls).Count | Should -Be 0
+        (Test-Path -LiteralPath $result.SummaryPath) | Should -BeTrue
     }
 
     It 'updates disabled plans in place and restores with no warnings' {
@@ -1144,8 +1380,8 @@ Describe 'Restore text helpers' {
             )
             Warnings    = @('Group "Dynamic Sales" (group-dynamic) has dynamic membership and cannot be assigned manually; it was skipped.')
             Errors      = @('Assign license Microsoft 365 E3 (SPE_E3) failed: Simulated license assignment failure')
-            LogFile     = 'C:\logs\2026\12\jane.intern_onboarding_29122026_0125.log'
-            SummaryPath = 'C:\logs\2026\12\jane.intern_onboarding_29122026_0125.json'
+            LogFile     = 'C:\logs\2026\December\jane.intern_onboarding_29122026_0125.log'
+            SummaryPath = 'C:\logs\2026\December\jane.intern_onboarding_29122026_0125.json'
         }
         $text = Get-OnboardRestoreSummaryText -Result $result
         $text | Should -Match 'PERMISSION RESTORE COMPLETE WITH WARNINGS'
@@ -1160,8 +1396,48 @@ Describe 'Restore text helpers' {
         $text | Should -Match 'Group "Dynamic Sales" \(group-dynamic\) has dynamic membership'
         $text | Should -Match 'Errors:'
         $text | Should -Match 'Simulated license assignment failure'
-        $text | Should -Match 'Log file\s+: C:\\logs\\2026\\12\\jane\.intern_onboarding_29122026_0125\.log'
-        $text | Should -Match 'Summary JSON: C:\\logs\\2026\\12\\jane\.intern_onboarding_29122026_0125\.json'
+        $text | Should -Match 'Log file\s+: C:\\logs\\2026\\December\\jane\.intern_onboarding_29122026_0125\.log'
+        $text | Should -Match 'Summary JSON: C:\\logs\\2026\\December\\jane\.intern_onboarding_29122026_0125\.json'
+    }
+
+    It 'renders a creation JSON preview and notes that groups are re-checked live' {
+        $snap = ConvertTo-OnboardTestSnapshot -Doc (New-OnboardTestRunSummaryDoc -Outcome 'CreatedWithWarnings' -RunId 'run-123')
+        $text = Get-OnboardRestoreSnapshotText -Snapshot $snap
+        $text | Should -Match 'Snapshot tool\s+: M365-Onboarding-GUI v1\.4\.0'
+        $text | Should -Match 'Source\s+: Onboarding creation JSON \(Outcome CreatedWithWarnings; run run-123\)'
+        $text | Should -Match 'Recorded at\s+: 2026-12-30T01:08:59\.3873956\+00:00'
+        $text | Should -Match 'User\s+: John Doe <jdoe@contoso\.com>'
+        $text | Should -Match 'Direct licenses to restore \(1\):'
+        $text | Should -Match 'SPE_E3 \(sku-m365-e3\) \| disabled plans: SWAY'
+        $text | Should -Match 'Direct groups to restore \(1\):'
+        $text | Should -Match 're-checked live before membership is added'
+        $text | Should -Not -Match 'Exported at'
+    }
+
+    It 'renders a restore summary whose source was an onboarding creation JSON' {
+        $result = [pscustomobject]@{
+            Outcome    = 'DryRun'
+            Mode       = 'DryRun'
+            DryRun     = $true
+            TargetUser = [pscustomobject]@{ DisplayName = 'Jane Intern'; UserPrincipalName = 'jane.intern@contoso.com' }
+            Request    = [pscustomobject]@{
+                TargetUserPrincipalName   = 'jane.intern@contoso.com'
+                SnapshotExportedAt        = '2026-12-30T01:08:59.3873956+00:00'
+                SnapshotTool              = 'M365-Onboarding-GUI'
+                SnapshotToolVersion       = '1.4.0'
+                SnapshotUserPrincipalName = 'jane.intern@contoso.com'
+                SnapshotSource            = 'OnboardingRun'
+                SnapshotOutcome           = 'CreatedWithWarnings'
+                SnapshotRunId             = 'run-123'
+            }
+            Steps      = @()
+            Warnings   = @('Dry run only: no changes were made to the tenant.')
+            Errors     = @()
+        }
+        $text = Get-OnboardRestoreSummaryText -Result $result
+        $text | Should -Match 'Source\s+: onboarding creation JSON completed 2026-12-30T01:08:59\.3873956\+00:00 by M365-Onboarding-GUI v1\.4\.0 \(Outcome CreatedWithWarnings\)'
+        $text | Should -Match 'Snapshot UPN: jane\.intern@contoso\.com'
+        $text | Should -Not -Match 'Snapshot\s+: exported'
     }
 
     It 'uses dry-run and failure headlines and reports when no changes were required' {

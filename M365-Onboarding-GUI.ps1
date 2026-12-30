@@ -37,17 +37,22 @@
         failed post-create steps, copying access from a colleague, CSV bulk onboarding and an
         approval/ticket hand-off (plan export and optional webhook).
       * Restore tab: exports a JSON permissions snapshot for an existing user (direct licenses with
-        disabled plans, direct group memberships and manager) and later imports it to restore that
-        access, for example when interns or leavers return. Restore re-enables the account when the
-        snapshot shows it enabled, assigns missing direct licenses, adds safe direct groups (skipping
-        dynamic, synced and role-assignable groups) and restores the manager. Existing access not in
-        the snapshot is never removed. Dry run is enabled by default and live restore requires an
-        explicit restore confirmation with the typed target UPN when configured.
-      * Writes logs and JSON summaries in year and month folders under the log folder, named
-        <username>_onboarding_<culture short date>_<HHmm>.log/.json using the target username scheme
-        (for example 2026\12\jdoe_onboarding_29122026_0125.log on a UK-region machine, or
-        2026\12\jdoe_onboarding_12292026_0125.log on a US-region machine).
+        disabled plans, direct group memberships and manager) and later imports it - or imports the
+        onboarding run JSON saved with a completed user creation - to restore that access, for
+        example when interns or leavers return. Restore re-enables the account when the source shows
+        it enabled, assigns missing direct licenses, adds safe direct groups (skipping dynamic,
+        synced and role-assignable groups) and restores the manager. Existing access not in the
+        source is never removed. Dry run is enabled by default and live restore requires an explicit
+        restore confirmation with the typed target UPN when configured.
+      * Writes logs and JSON summaries in year and English month-name folders under the log folder,
+        named <username>_onboarding_<culture date>_<HHmm>.log/.json using the target username scheme.
+        The date keeps the Windows regional short-date field order with separators removed and pads
+        day and month to two digits (for example 2026\December\jdoe_onboarding_29122026_0125.log on
+        a UK-region machine, or 2026\December\jdoe_onboarding_12292026_0125.log on a US-region
+        machine).
       * Displays a GitHub link in the window header and on the Help & Permissions tab.
+      * Ships with a companion WPF configuration editor (setup.ps1) offering tabbed editing,
+        JSON preview, validation through this script's -CheckConfig mode and atomic saves.
       * Generates a cryptographically secure memorable temporary password (random dictionary
         words with comma, dash or dot separators, plus a digit and capitals to meet policy) or a
         classic random password. Passwords are never written to the log, JSON summary, settings
@@ -60,13 +65,13 @@
 
 .PARAMETER LogDirectory
     Folder for logs and JSON run summaries. When omitted the last folder chosen in the window is
-    used, falling back to .\Logs next to this script. Artifacts are saved in a year folder with a
-    numeric month subfolder and are named <username>_onboarding_<culture date>_<HHmm>.log/.json.
-    The date follows the Windows regional short-date setting with separators removed (for example
-    2026\12\jdoe_onboarding_25122026_0231.log on a UK-region machine or
-    2026\12\jdoe_onboarding_12252026_0231.log on a US-region machine). Each create, resume and
-    restore run writes its own per-user log and JSON summary with the same base name; the session
-    log uses the signed-in operator name.
+    used, falling back to .\Logs next to this script. Artifacts are saved in a year folder with an
+    English month-name subfolder and are named <username>_onboarding_<culture date>_<HHmm>.log/.json.
+    The date follows the Windows regional short-date field order with separators removed and pads
+    day and month to two digits (for example 2026\December\jdoe_onboarding_25122026_0231.log on a
+    UK-region machine or 2026\December\jdoe_onboarding_12252026_0231.log on a US-region machine;
+    5 December in the US is 12052026). Each create, resume and restore run writes its own per-user
+    log and JSON summary with the same base name; the session log uses the signed-in operator name.
 
 .PARAMETER ValidateOnly
     Loads the window XAML, verifies every named control, checks the configuration file, opens
@@ -90,7 +95,7 @@
     pwsh -STA -File .\M365-Onboarding-GUI.ps1 -ValidateOnly
 
 .NOTES
-    Version : 1.3.0
+    Version : 1.4.0
     Requires: Windows PowerShell 5.1+ or PowerShell 7+ (Windows, STA thread)
     Modules : Microsoft.Graph.Authentication (2.x)
     Project : https://github.com/ChrisMunnPS/m365-onboarding
@@ -101,7 +106,7 @@
         Provisioning profile (adds to the read-only profile):
             User.ReadWrite.All
             LicenseAssignment.ReadWrite.All      (always: assignable licenses are discovered from the tenant)
-            GroupMember.ReadWrite.All            (only when a group catalog is configured, or when restoring a permission snapshot that contains direct groups)
+            GroupMember.ReadWrite.All            (only when a group catalog is configured, or when restoring a permission snapshot or onboarding run JSON that contains direct groups)
             UserAuthenticationMethod.ReadWrite.All (only when options.temporaryAccessPass.enabled is true)
             User-LifeCycleInfo.ReadWrite.All     (only when options.lifecycle.enabled is true)
 
@@ -136,7 +141,7 @@ param(
 # Constants and non-sensitive settings persistence
 # ---------------------------------------------------------------------------------------------------
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.3.0'
+$script:ToolVersion = '1.4.0'
 $script:ReleaseDate = '2026-12-30'
 $script:ProjectUrl = 'https://github.com/ChrisMunnPS/m365-onboarding'
 $script:TemporaryAccessPassMinMinutes = 10
@@ -381,7 +386,8 @@ function ConvertTo-OnboardConfig {
         $errors.Add(("organization.defaultDomain '{0}' is not a valid domain name." -f $defaultDomain))
     }
     $allowedDomains = [System.Collections.Generic.List[string]]::new()
-    foreach ($item in @(Get-OnboardJsonProperty $orgRaw 'allowedDomains' @())) {
+    $allowedDomainsRaw = Get-OnboardJsonArrayProperty $orgRaw 'allowedDomains' @()
+    foreach ($item in @($allowedDomainsRaw)) {
         $dom = (ConvertTo-OnboardText $item).ToLowerInvariant()
         if ([string]::IsNullOrWhiteSpace($dom)) { continue }
         if ($dom -notmatch $domainRegex) {
@@ -416,7 +422,7 @@ function ConvertTo-OnboardConfig {
     # ---- usageLocations ----------------------------------------------------------------------------
     $usageList = [System.Collections.Generic.List[object]]::new()
     $usageCodes = [System.Collections.Generic.List[string]]::new()
-    $ulRaw = Get-OnboardJsonProperty $root 'usageLocations' @()
+    $ulRaw = Get-OnboardJsonArrayProperty $root 'usageLocations' @()
     if ($null -ne $ulRaw -and -not ($ulRaw -is [System.Collections.IEnumerable]) -or ($ulRaw -is [string])) {
         $errors.Add('usageLocations must be an array of objects with code and name.')
         $ulRaw = @()
@@ -476,7 +482,7 @@ function ConvertTo-OnboardConfig {
 
     $formats = [System.Collections.Generic.List[object]]::new()
     $formatIds = [System.Collections.Generic.List[string]]::new()
-    $formatsRaw = Get-OnboardJsonProperty $uRaw 'formats' @()
+    $formatsRaw = Get-OnboardJsonArrayProperty $uRaw 'formats' @()
     if ($null -ne $formatsRaw -and (($formatsRaw -is [string]) -or -not ($formatsRaw -is [System.Collections.IEnumerable]))) {
         $errors.Add('username.formats must be an array of format objects.')
         $formatsRaw = @()
@@ -522,7 +528,8 @@ function ConvertTo-OnboardConfig {
         $collisionStart = 1
     }
     $reservedList = [System.Collections.Generic.List[string]]::new()
-    foreach ($r in @(Get-OnboardJsonProperty $uRaw 'reserved' @())) {
+    $reservedRaw = Get-OnboardJsonArrayProperty $uRaw 'reserved' @()
+    foreach ($r in @($reservedRaw)) {
         $rv = (ConvertTo-OnboardText $r).ToLowerInvariant()
         if ([string]::IsNullOrWhiteSpace($rv)) { continue }
         if (-not ($reservedList -contains $rv)) { $reservedList.Add($rv) }
@@ -532,7 +539,7 @@ function ConvertTo-OnboardConfig {
     $licenses = [System.Collections.Generic.List[object]]::new()
     $licenseKeys = [System.Collections.Generic.List[string]]::new()
     $skuPartOwners = @{}
-    $licRaw = Get-OnboardJsonProperty $root 'licenses' @()
+    $licRaw = Get-OnboardJsonArrayProperty $root 'licenses' @()
     if ($null -ne $licRaw -and (($licRaw -is [string]) -or -not ($licRaw -is [System.Collections.IEnumerable]))) {
         $errors.Add('licenses must be an array of license objects.')
         $licRaw = @()
@@ -554,7 +561,8 @@ function ConvertTo-OnboardConfig {
         if ([string]::IsNullOrWhiteSpace($ldisplay)) { $ldisplay = $skuPart }
         $disabled = [System.Collections.Generic.List[string]]::new()
         $disabledBad = $false
-        foreach ($dp in @(Get-OnboardJsonProperty $l 'disabledPlans' @())) {
+        $disabledPlansRaw = Get-OnboardJsonArrayProperty $l 'disabledPlans' @()
+        foreach ($dp in @($disabledPlansRaw)) {
             $dpv = ConvertTo-OnboardText $dp
             if ([string]::IsNullOrWhiteSpace($dpv)) { continue }
             if ($dpv -notmatch $guidRegex) {
@@ -577,7 +585,7 @@ function ConvertTo-OnboardConfig {
     # ---- groups catalog ----------------------------------------------------------------------------
     $groups = [System.Collections.Generic.List[object]]::new()
     $groupKeys = [System.Collections.Generic.List[string]]::new()
-    $grpRaw = Get-OnboardJsonProperty $root 'groups' @()
+    $grpRaw = Get-OnboardJsonArrayProperty $root 'groups' @()
     if ($null -ne $grpRaw -and (($grpRaw -is [string]) -or -not ($grpRaw -is [System.Collections.IEnumerable]))) {
         $errors.Add('groups must be an array of group objects.')
         $grpRaw = @()
@@ -607,7 +615,7 @@ function ConvertTo-OnboardConfig {
     # ---- locations ---------------------------------------------------------------------------------
     $locations = [System.Collections.Generic.List[object]]::new()
     $locationIds = [System.Collections.Generic.List[string]]::new()
-    $locRaw = Get-OnboardJsonProperty $root 'locations' @()
+    $locRaw = Get-OnboardJsonArrayProperty $root 'locations' @()
     if ($null -ne $locRaw -and (($locRaw -is [string]) -or -not ($locRaw -is [System.Collections.IEnumerable]))) {
         $errors.Add('locations must be an array of location objects.')
         $locRaw = @()
@@ -652,7 +660,7 @@ function ConvertTo-OnboardConfig {
     $departments = [System.Collections.Generic.List[object]]::new()
     $departmentIds = [System.Collections.Generic.List[string]]::new()
     $departmentNames = [System.Collections.Generic.List[string]]::new()
-    $deptRaw = Get-OnboardJsonProperty $root 'departments' @()
+    $deptRaw = Get-OnboardJsonArrayProperty $root 'departments' @()
     if ($null -ne $deptRaw -and (($deptRaw -is [string]) -or -not ($deptRaw -is [System.Collections.IEnumerable]))) {
         $errors.Add('departments must be an array of department objects.')
         $deptRaw = @()
@@ -675,7 +683,8 @@ function ConvertTo-OnboardConfig {
         }
 
         $jobTitles = [System.Collections.Generic.List[string]]::new()
-        foreach ($jt in @(Get-OnboardJsonProperty $d 'jobTitles' @())) {
+        $jobTitlesRaw = Get-OnboardJsonArrayProperty $d 'jobTitles' @()
+        foreach ($jt in @($jobTitlesRaw)) {
             $jtv = ConvertTo-OnboardText $jt
             if ([string]::IsNullOrWhiteSpace($jtv)) { continue }
             if (-not ($jobTitles -contains $jtv)) { $jobTitles.Add($jtv) }
@@ -690,7 +699,8 @@ function ConvertTo-OnboardConfig {
         }
 
         $deptLicenses = [System.Collections.Generic.List[string]]::new()
-        foreach ($lk in @(Get-OnboardJsonProperty $d 'licenseKeys' @())) {
+        $deptLicenseKeysRaw = Get-OnboardJsonArrayProperty $d 'licenseKeys' @()
+        foreach ($lk in @($deptLicenseKeysRaw)) {
             $lkv = ConvertTo-OnboardText $lk
             if ([string]::IsNullOrWhiteSpace($lkv)) { continue }
             if (-not ($licenseKeys -contains $lkv)) {
@@ -716,7 +726,8 @@ function ConvertTo-OnboardConfig {
             if (-not ($deptLicenseSkus -contains $lskv)) { $deptLicenseSkus.Add($lskv) }
         }
         $deptGroups = [System.Collections.Generic.List[string]]::new()
-        foreach ($gk in @(Get-OnboardJsonProperty $d 'groupKeys' @())) {
+        $deptGroupKeysRaw = Get-OnboardJsonArrayProperty $d 'groupKeys' @()
+        foreach ($gk in @($deptGroupKeysRaw)) {
             $gkv = ConvertTo-OnboardText $gk
             if ([string]::IsNullOrWhiteSpace($gkv)) { continue }
             if (-not ($groupKeys -contains $gkv)) {
@@ -1609,7 +1620,11 @@ function Get-OnboardGraphErrorInfo {
 }
 
 function Get-OnboardCultureDateDigits {
-    <# Returns the supplied date formatted with the culture's short date pattern with separators removed. #>
+    <#
+        Returns the supplied date in the culture's short-date field order with separators removed.
+        Day and month are always two digits (dd/MM) and the year is four digits, so a US date such as
+        12/5/2026 becomes 12052026 instead of the 7-digit 1252026.
+    #>
     [CmdletBinding()]
     param(
         [datetime]$At = (Get-Date),
@@ -1617,7 +1632,46 @@ function Get-OnboardCultureDateDigits {
     )
     if ($null -eq $Culture) { $Culture = [System.Globalization.CultureInfo]::CurrentCulture }
     $dateDigits = ''
-    try { $dateDigits = $At.ToString($Culture.DateTimeFormat.ShortDatePattern, $Culture) } catch { $dateDigits = $At.ToString('ddMMyyyy', [System.Globalization.CultureInfo]::InvariantCulture) }
+    try {
+        $pattern = [string]$Culture.DateTimeFormat.ShortDatePattern
+        $normalized = [System.Text.StringBuilder]::new()
+        $inQuote = $false
+        $i = 0
+        while ($i -lt $pattern.Length) {
+            $ch = $pattern[$i]
+            if ($ch -eq "'") {
+                if (($i + 1) -lt $pattern.Length -and $pattern[$i + 1] -eq "'") {
+                    [void]$normalized.Append("''")
+                    $i += 2
+                    continue
+                }
+                $inQuote = -not $inQuote
+                [void]$normalized.Append($ch)
+                $i++
+                continue
+            }
+            if (-not $inQuote -and $ch -eq '\' -and ($i + 1) -lt $pattern.Length) {
+                [void]$normalized.Append($ch)
+                [void]$normalized.Append($pattern[$i + 1])
+                $i += 2
+                continue
+            }
+            if (-not $inQuote -and ($ch -eq 'd' -or $ch -eq 'M' -or $ch -eq 'y')) {
+                $run = 1
+                while ((($i + $run) -lt $pattern.Length) -and $pattern[$i + $run] -eq $ch) { $run++ }
+                if ($ch -eq 'd') { [void]$normalized.Append('dd') }
+                elseif ($ch -eq 'M') { [void]$normalized.Append('MM') }
+                else { [void]$normalized.Append('yyyy') }
+                $i += $run
+                continue
+            }
+            [void]$normalized.Append($ch)
+            $i++
+        }
+        $dateDigits = $At.ToString($normalized.ToString(), $Culture)
+    } catch {
+        $dateDigits = $At.ToString('ddMMyyyy', [System.Globalization.CultureInfo]::InvariantCulture)
+    }
     $dateDigits = $dateDigits -replace '[^0-9]', ''
     if ([string]::IsNullOrWhiteSpace($dateDigits)) { $dateDigits = $At.ToString('ddMMyyyy', [System.Globalization.CultureInfo]::InvariantCulture) }
     return $dateDigits
@@ -1636,24 +1690,25 @@ function Get-OnboardFileToken {
 }
 
 function Get-OnboardArtifactFolder {
-    <# Returns the culture-independent year and numeric month subfolder (<Directory>\<yyyy>\<MM>). #>
+    <# Returns the culture-independent year and English month-name subfolder (<Directory>\<yyyy>\<MMMM>, for example 2026\December). #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Directory,
         [datetime]$At = (Get-Date)
     )
     $year = $At.ToString('yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
-    $month = $At.ToString('MM', [System.Globalization.CultureInfo]::InvariantCulture)
+    $month = $At.ToString('MMMM', [System.Globalization.CultureInfo]::InvariantCulture)
     return (Join-Path -Path (Join-Path -Path $Directory -ChildPath $year) -ChildPath $month)
 }
 
 function Get-OnboardRunArtifactBasePath {
     <#
         Builds the shared artifact base path (without extension) for one user run:
-        <Directory>\<yyyy>\<MM>\<username>_onboarding_<culture short-date digits>_<HHmm>
-        The culture date follows the supplied culture's short date pattern with separators removed
-        (for example jdoe_onboarding_25122026_0231 under en-GB and jdoe_onboarding_12252026_0231
-        under en-US). A numeric suffix is added when either the .log or .json artifact exists.
+        <Directory>\<yyyy>\<MMMM>\<username>_onboarding_<culture short-date digits>_<HHmm>
+        The culture date follows the supplied culture's short-date field order with two-digit day/month
+        and four-digit year and separators removed (for example jdoe_onboarding_25122026_0231 under
+        en-GB and jdoe_onboarding_12252026_0231 under en-US; 5 December becomes 05122026 under en-GB
+        and 12052026 under en-US). A numeric suffix is added when either the .log or .json artifact exists.
         This function is pure and does not create directories.
     #>
     [CmdletBinding()]
@@ -1683,9 +1738,10 @@ function Get-OnboardRunArtifactBasePath {
 function Get-OnboardLogPath {
     <#
         Builds the region-formatted run log path:
-        <Directory>\<yyyy>\<MM>\<username>_onboarding_<short date digits>_<HHmm>.log
-        (for example Logs\2026\12\jdoe_onboarding_25122026_0231.log on a UK-region machine).
-        The date part follows the supplied culture's short date pattern with separators removed.
+        <Directory>\<yyyy>\<MMMM>\<username>_onboarding_<short date digits>_<HHmm>.log
+        (for example Logs\2026\December\jdoe_onboarding_25122026_0231.log on a UK-region machine).
+        The date part follows the supplied culture's short-date field order with two-digit day/month
+        and four-digit year and separators removed.
         Existence checks cover both the .log and .json artifacts so a run's log and JSON summary
         can share the same base name. Directories are not created by this function.
     #>
@@ -1720,10 +1776,13 @@ function Get-OnboardPermissionSnapshotFileName {
 
 function ConvertFrom-OnboardRestoreSnapshot {
     <#
-        Parses and strictly validates a permissions snapshot JSON document produced by
-        Get-OnboardUserPermissionSnapshot. Returns a PSCustomObject with Ok, Error and Snapshot.
-        The function is pure and never calls Microsoft Graph, so malformed input is rejected
-        before any tenant request is made.
+        Parses and strictly validates either a permissions snapshot JSON document produced by
+        Get-OnboardUserPermissionSnapshot or the JSON run summary saved when a user was created
+        (the <username>_onboarding_<culture date>_<HHmm>.json file beside the creation log).
+        A completed creation run (Outcome Created or CreatedWithWarnings) is mapped to the
+        snapshot shape using its Request and CreatedUser fields. Returns a PSCustomObject with
+        Ok, Error and Snapshot. The function is pure and never calls Microsoft Graph, so
+        malformed input is rejected before any tenant request is made.
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][AllowNull()][string]$Json)
@@ -1738,13 +1797,77 @@ function ConvertFrom-OnboardRestoreSnapshot {
     try { $root = $Json | ConvertFrom-Json -ErrorAction Stop } catch { return (& $fail ('The snapshot file is not valid JSON: {0}' -f (Get-OnboardErrorText $_))) }
     if (-not (Test-OnboardJsonObject $root)) { return (& $fail 'The snapshot JSON must contain a single JSON object.') }
 
-    $userRaw = Get-OnboardJsonProperty -Object $root -Name 'User' -Default $null
+    # ---- Detect the document kind --------------------------------------------------------------------
+    # A permissions snapshot has a top-level "User" object. A creation run summary has no top-level
+    # "User" but carries the validated request under "Request" and the created account under "CreatedUser".
+    $hasTopUser = ($null -ne (Get-OnboardJsonProperty -Object $root -Name 'User' -Default $null))
+    $requestRaw = Get-OnboardJsonProperty -Object $root -Name 'Request' -Default $null
+    $isRunRecord = $false
+    if (-not $hasTopUser -and $null -ne $requestRaw) {
+        if (-not (Test-OnboardJsonObject $requestRaw)) { return (& $fail 'The onboarding run JSON is missing a valid "Request" object.') }
+        $isRunRecord = $true
+    }
+
+    $docLabel = 'snapshot'
+    $source = 'PermissionsSnapshot'
+    $sourceOutcome = ''
+    $sourceRunId = ''
+    $licSourceName = 'Licenses'
+    $groupSourceName = 'Groups'
+    $mgrSourceName = 'Manager'
+    $userRaw = $null
+
+    if ($isRunRecord) {
+        $docLabel = 'onboarding run JSON'
+        $source = 'OnboardingRun'
+        $licSourceName = 'Request.Licenses'
+        $groupSourceName = 'Request.Groups'
+        $mgrSourceName = 'Request.Manager'
+        $sourceOutcome = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'Outcome' -Default '')
+        if ($sourceOutcome -notin @('Created', 'CreatedWithWarnings')) {
+            if ([string]::IsNullOrWhiteSpace($sourceOutcome)) {
+                return (& $fail 'The onboarding run JSON has no Outcome. Only a completed creation run (Outcome "Created" or "CreatedWithWarnings") can be used for restore.')
+            }
+            return (& $fail ('The onboarding run JSON has Outcome "{0}". Only a completed creation run (Outcome "Created" or "CreatedWithWarnings") records access that was granted; a dry run or failed run cannot be restored.' -f $sourceOutcome))
+        }
+        $sourceRunId = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'RunId' -Default '')
+        $createdRaw = Get-OnboardJsonProperty -Object $root -Name 'CreatedUser' -Default $null
+        $identityRaw = $null
+        if (Test-OnboardJsonObject $createdRaw) { $identityRaw = $createdRaw }
+        $runUpn = ''
+        $runNick = ''
+        $runDisplay = ''
+        $runId = ''
+        if ($null -ne $identityRaw) {
+            $runUpn = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $identityRaw -Name 'userPrincipalName' -Default '')
+            $runNick = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $identityRaw -Name 'mailNickname' -Default '')
+            $runDisplay = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $identityRaw -Name 'displayName' -Default '')
+            $runId = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $identityRaw -Name 'id' -Default '')
+        }
+        if ([string]::IsNullOrWhiteSpace($runUpn)) { $runUpn = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $requestRaw -Name 'userPrincipalName' -Default '') }
+        if ([string]::IsNullOrWhiteSpace($runNick)) { $runNick = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $requestRaw -Name 'mailNickname' -Default '') }
+        if ([string]::IsNullOrWhiteSpace($runDisplay)) { $runDisplay = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $requestRaw -Name 'displayName' -Default '') }
+        $userRaw = [pscustomobject]@{
+            id                = $runId
+            displayName       = $runDisplay
+            userPrincipalName = $runUpn
+            mailNickname      = $runNick
+            accountEnabled    = (ConvertTo-OnboardBoolean (Get-OnboardJsonProperty -Object $requestRaw -Name 'accountEnabled' -Default $true) $true)
+        }
+    } else {
+        $userRaw = Get-OnboardJsonProperty -Object $root -Name 'User' -Default $null
+    }
+
     if (-not (Test-OnboardJsonObject $userRaw)) { return (& $fail 'The snapshot is missing a valid "User" object.') }
     $upn = ''
     try { $upn = (ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $userRaw -Name 'userPrincipalName' -Default '')).ToLowerInvariant() } catch { $upn = '' }
     $nick = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $userRaw -Name 'mailNickname' -Default '')
-    if ([string]::IsNullOrWhiteSpace($upn) -and [string]::IsNullOrWhiteSpace($nick)) { return (& $fail 'The snapshot "User" must include userPrincipalName or mailNickname.') }
+    if ([string]::IsNullOrWhiteSpace($upn) -and [string]::IsNullOrWhiteSpace($nick)) {
+        if ($isRunRecord) { return (& $fail 'The onboarding run JSON must include userPrincipalName or mailNickname in "Request" or "CreatedUser".') }
+        return (& $fail 'The snapshot "User" must include userPrincipalName or mailNickname.')
+    }
     if (-not [string]::IsNullOrWhiteSpace($upn) -and $upn -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') {
+        if ($isRunRecord) { return (& $fail ('The onboarding run JSON userPrincipalName "{0}" is not a valid UPN.' -f $upn)) }
         return (& $fail ('The snapshot userPrincipalName "{0}" is not a valid UPN.' -f $upn))
     }
     $user = [pscustomobject]@{
@@ -1755,32 +1878,35 @@ function ConvertFrom-OnboardRestoreSnapshot {
         AccountEnabled    = (ConvertTo-OnboardBoolean (Get-OnboardJsonProperty -Object $userRaw -Name 'accountEnabled' -Default $true) $true)
     }
 
-    $licRaw = Get-OnboardJsonArrayProperty -Object $root -Name 'Licenses' -Default @()
+    $licOwner = if ($isRunRecord) { $requestRaw } else { $root }
+    $licRaw = Get-OnboardJsonArrayProperty -Object $licOwner -Name 'Licenses' -Default @()
     if ($null -eq $licRaw) { $licRaw = @() }
-    if ($licRaw -isnot [System.Array]) { return (& $fail 'The snapshot "Licenses" property must be a JSON array.') }
+    if ($licRaw -isnot [System.Array]) {
+        return (& $fail ('The {0} "{1}" property must be a JSON array.' -f $docLabel, $licSourceName))
+    }
     $licenses = [System.Collections.Generic.List[object]]::new()
     $seenLic = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $licIndex = 0
     foreach ($item in @($licRaw)) {
         $licIndex++
-        if (-not (Test-OnboardJsonObject $item)) { return (& $fail ('License entry {0} in the snapshot must be a JSON object.' -f $licIndex)) }
+        if (-not (Test-OnboardJsonObject $item)) { return (& $fail ('License entry {0} in the {1} must be a JSON object.' -f $licIndex, $docLabel)) }
         $skuId = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $item -Name 'skuId' -Default '')
         $spn = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $item -Name 'skuPartNumber' -Default '')
         if ([string]::IsNullOrWhiteSpace($skuId) -and [string]::IsNullOrWhiteSpace($spn)) {
-            return (& $fail ('License entry {0} in the snapshot must include skuId or skuPartNumber.' -f $licIndex))
+            return (& $fail ('License entry {0} in the {1} must include skuId or skuPartNumber.' -f $licIndex, $docLabel))
         }
         if (-not [string]::IsNullOrWhiteSpace($skuId) -and $skuId -notmatch '^[A-Za-z0-9._-]+$') {
-            return (& $fail ('License entry {0} in the snapshot has an invalid skuId.' -f $licIndex))
+            return (& $fail ('License entry {0} in the {1} has an invalid skuId.' -f $licIndex, $docLabel))
         }
         $dpRaw = Get-OnboardJsonArrayProperty -Object $item -Name 'disabledPlans' -Default @()
         if ($null -eq $dpRaw) { $dpRaw = @() }
         if ($dpRaw -isnot [System.Array]) {
-            return (& $fail ('License entry {0} in the snapshot has a "disabledPlans" value that is not a JSON array.' -f $licIndex))
+            return (& $fail ('License entry {0} in the {1} has a "disabledPlans" value that is not a JSON array.' -f $licIndex, $docLabel))
         }
         $disabled = [System.Collections.Generic.List[string]]::new()
         foreach ($p in @($dpRaw)) {
             if ($null -eq $p -or -not ($p -is [string])) {
-                return (& $fail ('License entry {0} in the snapshot contains a disabledPlans value that is not a string.' -f $licIndex))
+                return (& $fail ('License entry {0} in the {1} contains a disabledPlans value that is not a string.' -f $licIndex, $docLabel))
             }
             $pt = ([string]$p).Trim()
             if ([string]::IsNullOrWhiteSpace($pt)) { continue }
@@ -1788,7 +1914,7 @@ function ConvertFrom-OnboardRestoreSnapshot {
         }
         $dedupeKey = if (-not [string]::IsNullOrWhiteSpace($skuId)) { 'id:' + $skuId } else { 'spn:' + $spn }
         if (-not $seenLic.Add($dedupeKey)) {
-            return (& $fail ('License entry {0} in the snapshot duplicates another entry for {1}.' -f $licIndex, $dedupeKey.Substring($dedupeKey.IndexOf(':') + 1)))
+            return (& $fail ('License entry {0} in the {1} duplicates another entry for {2}.' -f $licIndex, $docLabel, $dedupeKey.Substring($dedupeKey.IndexOf(':') + 1)))
         }
         $licenses.Add([pscustomobject]@{
                 SkuId         = $skuId
@@ -1797,18 +1923,21 @@ function ConvertFrom-OnboardRestoreSnapshot {
             })
     }
 
-    $groupRaw = Get-OnboardJsonArrayProperty -Object $root -Name 'Groups' -Default @()
+    $groupOwner = if ($isRunRecord) { $requestRaw } else { $root }
+    $groupRaw = Get-OnboardJsonArrayProperty -Object $groupOwner -Name 'Groups' -Default @()
     if ($null -eq $groupRaw) { $groupRaw = @() }
-    if ($groupRaw -isnot [System.Array]) { return (& $fail 'The snapshot "Groups" property must be a JSON array.') }
+    if ($groupRaw -isnot [System.Array]) {
+        return (& $fail ('The {0} "{1}" property must be a JSON array.' -f $docLabel, $groupSourceName))
+    }
     $groups = [System.Collections.Generic.List[object]]::new()
     $seenGroup = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $groupIndex = 0
     foreach ($g in @($groupRaw)) {
         $groupIndex++
-        if (-not (Test-OnboardJsonObject $g)) { return (& $fail ('Group entry {0} in the snapshot must be a JSON object.' -f $groupIndex)) }
+        if (-not (Test-OnboardJsonObject $g)) { return (& $fail ('Group entry {0} in the {1} must be a JSON object.' -f $groupIndex, $docLabel)) }
         $gid = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $g -Name 'id' -Default '')
-        if ([string]::IsNullOrWhiteSpace($gid)) { return (& $fail ('Group entry {0} in the snapshot must include the group id.' -f $groupIndex)) }
-        if ($gid -notmatch '^[A-Za-z0-9._-]+$') { return (& $fail ('Group entry {0} in the snapshot has an invalid group id.' -f $groupIndex)) }
+        if ([string]::IsNullOrWhiteSpace($gid)) { return (& $fail ('Group entry {0} in the {1} must include the group id.' -f $groupIndex, $docLabel)) }
+        if ($gid -notmatch '^[A-Za-z0-9._-]+$') { return (& $fail ('Group entry {0} in the {1} has an invalid group id.' -f $groupIndex, $docLabel)) }
         if (-not $seenGroup.Add($gid)) { continue }
         $dynRaw = Get-OnboardJsonProperty -Object $g -Name 'isDynamic' -Default $null
         if ($null -eq $dynRaw) { $dynRaw = Get-OnboardJsonProperty -Object $g -Name 'dynamic' -Default $false }
@@ -1825,13 +1954,14 @@ function ConvertFrom-OnboardRestoreSnapshot {
             })
     }
 
-    $mgrRaw = Get-OnboardJsonProperty -Object $root -Name 'Manager' -Default $null
+    $mgrOwner = if ($isRunRecord) { $requestRaw } else { $root }
+    $mgrRaw = Get-OnboardJsonProperty -Object $mgrOwner -Name 'Manager' -Default $null
     $manager = $null
     if ($null -ne $mgrRaw) {
-        if (-not (Test-OnboardJsonObject $mgrRaw)) { return (& $fail 'The snapshot "Manager" property must be a JSON object or null.') }
+        if (-not (Test-OnboardJsonObject $mgrRaw)) { return (& $fail ('The {0} "{1}" property must be a JSON object or null.' -f $docLabel, $mgrSourceName)) }
         $mgrId = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $mgrRaw -Name 'id' -Default '')
-        if ([string]::IsNullOrWhiteSpace($mgrId)) { return (& $fail 'The snapshot "Manager" object must include the manager id.') }
-        if ($mgrId -notmatch '^[A-Za-z0-9._-]+$') { return (& $fail 'The snapshot "Manager" object has an invalid id.') }
+        if ([string]::IsNullOrWhiteSpace($mgrId)) { return (& $fail ('The {0} "{1}" object must include the manager id.' -f $docLabel, $mgrSourceName)) }
+        if ($mgrId -notmatch '^[A-Za-z0-9._-]+$') { return (& $fail ('The {0} "{1}" object has an invalid id.' -f $docLabel, $mgrSourceName)) }
         $manager = [pscustomobject]@{
             Id                = $mgrId
             DisplayName       = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $mgrRaw -Name 'displayName' -Default '')
@@ -1839,18 +1969,27 @@ function ConvertFrom-OnboardRestoreSnapshot {
         }
     }
 
-    $exportedRaw = Get-OnboardJsonProperty -Object $root -Name 'ExportedAt' -Default ''
+    $exportedRaw = $null
+    if ($isRunRecord) {
+        $exportedRaw = Get-OnboardJsonProperty -Object $root -Name 'CompletedAt' -Default ''
+        if ([string]::IsNullOrWhiteSpace((ConvertTo-OnboardText $exportedRaw))) { $exportedRaw = Get-OnboardJsonProperty -Object $root -Name 'StartedAt' -Default '' }
+    } else {
+        $exportedRaw = Get-OnboardJsonProperty -Object $root -Name 'ExportedAt' -Default ''
+    }
     $exportedText = ''
     if ($exportedRaw -is [datetime]) { $exportedText = $exportedRaw.ToString('o', [System.Globalization.CultureInfo]::InvariantCulture) }
     else { $exportedText = ConvertTo-OnboardText $exportedRaw }
     $snapshot = [pscustomobject]@{
-        Tool        = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'Tool' -Default '')
-        ToolVersion = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'ToolVersion' -Default '')
-        ExportedAt  = $exportedText
-        User        = $user
-        Licenses    = @($licenses)
-        Groups      = @($groups)
-        Manager     = $manager
+        Tool          = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'Tool' -Default '')
+        ToolVersion   = ConvertTo-OnboardText (Get-OnboardJsonProperty -Object $root -Name 'ToolVersion' -Default '')
+        ExportedAt    = $exportedText
+        Source        = $source
+        SourceOutcome = $sourceOutcome
+        SourceRunId   = $sourceRunId
+        User          = $user
+        Licenses      = @($licenses)
+        Groups        = @($groups)
+        Manager       = $manager
     }
     return [pscustomobject]@{ Ok = $true; Error = $null; Snapshot = $snapshot }
 }
@@ -1861,10 +2000,26 @@ function Get-OnboardRestoreSnapshotText {
     param($Snapshot)
     if ($null -eq $Snapshot) { return 'No permissions snapshot is loaded.' }
     $lines = [System.Collections.Generic.List[string]]::new()
+    $source = ''
+    try { if ($null -ne $Snapshot.PSObject.Properties['Source']) { $source = [string]$Snapshot.Source } } catch { $source = '' }
+    $isRunRecord = ($source -eq 'OnboardingRun')
     $toolText = if ($Snapshot.Tool) { [string]$Snapshot.Tool } else { 'M365-Onboarding-GUI' }
     $versionText = if ($Snapshot.ToolVersion) { [string]$Snapshot.ToolVersion } else { 'unknown' }
     $lines.Add(('Snapshot tool     : {0} v{1}' -f $toolText, $versionText))
-    $lines.Add(('Exported at       : {0}' -f $(if ($Snapshot.ExportedAt) { [string]$Snapshot.ExportedAt } else { '(not recorded)' })))
+    if ($isRunRecord) {
+        $outcomeText = ''
+        try { $outcomeText = [string]$Snapshot.SourceOutcome } catch { $outcomeText = '' }
+        $runIdText = ''
+        try { $runIdText = [string]$Snapshot.SourceRunId } catch { $runIdText = '' }
+        $runBits = [System.Collections.Generic.List[string]]::new()
+        if ($outcomeText) { $runBits.Add('Outcome ' + $outcomeText) }
+        if ($runIdText) { $runBits.Add('run ' + $runIdText) }
+        $lines.Add(('Source            : Onboarding creation JSON ({0})' -f $(if ($runBits.Count -gt 0) { $runBits -join '; ' } else { 'creation run record' })))
+        $lines.Add(('Recorded at       : {0}' -f $(if ($Snapshot.ExportedAt) { [string]$Snapshot.ExportedAt } else { '(not recorded)' })))
+    } else {
+        $lines.Add(('Exported at       : {0}' -f $(if ($Snapshot.ExportedAt) { [string]$Snapshot.ExportedAt } else { '(not recorded)' })))
+        $lines.Add('Source            : Permissions snapshot')
+    }
     $u = $Snapshot.User
     if ($null -ne $u) {
         $userLabel = if ($u.DisplayName) { '{0} <{1}>' -f [string]$u.DisplayName, [string]$u.UserPrincipalName } else { [string]$u.UserPrincipalName }
@@ -1905,6 +2060,10 @@ function Get-OnboardRestoreSnapshotText {
         $label = if ($g.DisplayName) { '{0} ({1})' -f [string]$g.DisplayName, [string]$g.Id } else { [string]$g.Id }
         if ($flags.Count -gt 0) { $label += (' [{0}]' -f ($flags -join '; ')) }
         $lines.Add(('  - {0}' -f $label))
+    }
+    if ($isRunRecord) {
+        $lines.Add('')
+        $lines.Add('Note: the creation JSON does not record group safety flags; each group is re-checked live before membership is added, and dynamic, synced or role-assignable groups are skipped with a warning.')
     }
     $lines.Add('')
     $mgr = $Snapshot.Manager
@@ -2142,7 +2301,13 @@ function Get-OnboardRestoreSummaryText {
         if ($null -ne $req) {
             $exp = ''
             try { $exp = [string]$req.SnapshotExportedAt } catch { $exp = '' }
-            if ($exp) {
+            $src = ''
+            try { $src = [string]$req.SnapshotSource } catch { $src = '' }
+            if ($src -eq 'OnboardingRun') {
+                $outcomeText = ''
+                try { $outcomeText = [string]$req.SnapshotOutcome } catch { $outcomeText = '' }
+                $lines.Add(('Source      : onboarding creation JSON completed {0} by {1} v{2}{3}' -f $(if ($exp) { $exp } else { '(time not recorded)' }), [string]$req.SnapshotTool, [string]$req.SnapshotToolVersion, $(if ($outcomeText) { ' (Outcome ' + $outcomeText + ')' } else { '' })))
+            } elseif ($exp) {
                 $lines.Add(('Snapshot    : exported {0} by {1} v{2}' -f $exp, [string]$req.SnapshotTool, [string]$req.SnapshotToolVersion))
             }
             $snapUpn = ''
@@ -3904,8 +4069,8 @@ function Write-OnboardLogHeader {
 function Switch-OnboardRunLog {
     <#
         Switches the active log to a fresh per-run artifact for the target user:
-        <LogDirectory>\<yyyy>\<MM>\<username>_onboarding_<culture short-date digits>_<HHmm>.log
-        Creates the year/month folder, writes a fresh log header with an optional run note,
+        <LogDirectory>\<yyyy>\<MMMM>\<username>_onboarding_<culture short-date digits>_<HHmm>.log
+        Creates the year/month-name folder, writes a fresh log header with an optional run note,
         updates Sync.LogFile and returns the artifact base path (without extension) shared by
         the run log and its JSON summary.
     #>
@@ -5466,7 +5631,7 @@ function Invoke-OnboardCreate {
     $localPart = (ConvertTo-OnboardText $Request['LocalPart']).ToLowerInvariant()
     $domain = (ConvertTo-OnboardText $Request['Domain']).ToLowerInvariant()
 
-    # Switch to a per-user run log: <LogDirectory>\<yyyy>\<MM>\<username>_onboarding_<culture date>_<HHmm>.log
+    # Switch to a per-user run log: <LogDirectory>\<yyyy>\<MMMM>\<username>_onboarding_<culture date>_<HHmm>.log
     $artifactBasePath = ''
     $runLogUser = $localPart
     if ([string]::IsNullOrWhiteSpace($runLogUser) -and $requestedUpn -match '^([^@]+)@') { $runLogUser = $Matches[1] }
@@ -6386,7 +6551,8 @@ function Invoke-OnboardUserRestore {
     <#
         Worker: restores an existing user's account-enabled state (when the snapshot shows the
         account enabled), direct licenses with their disabled plans, direct group memberships and
-        manager from a validated permissions snapshot. Dry-run performs read-only lookups and
+        manager from a validated permissions snapshot or from the JSON saved by a completed
+        user-creation run (mapped to the same snapshot shape). Dry-run performs read-only lookups and
         returns the plan without any Graph write. Live runs require the confirmation typed in the
         Restore tab. Continues over individual item failures and reports Restored,
         RestoredWithWarnings, DryRun or Failed. Never logs secrets.
@@ -6451,6 +6617,9 @@ function Invoke-OnboardUserRestore {
             SnapshotExportedAt        = $(if ($null -ne $snapshot) { [string]$snapshot.ExportedAt } else { '' })
             SnapshotTool              = $(if ($null -ne $snapshot) { [string]$snapshot.Tool } else { '' })
             SnapshotToolVersion       = $(if ($null -ne $snapshot) { [string]$snapshot.ToolVersion } else { '' })
+            SnapshotSource            = $(if ($null -ne $snapshot) { [string]$snapshot.Source } else { '' })
+            SnapshotOutcome           = $(if ($null -ne $snapshot) { [string]$snapshot.SourceOutcome } else { '' })
+            SnapshotRunId             = $(if ($null -ne $snapshot) { [string]$snapshot.SourceRunId } else { '' })
             Licenses                  = $(if ($null -ne $snapshot) { @($snapshot.Licenses | ForEach-Object { [ordered]@{ skuId = [string]$_.SkuId; skuPartNumber = [string]$_.SkuPartNumber; disabledPlans = @($_.DisabledPlans) } }) } else { @() })
             Groups                    = $(if ($null -ne $snapshot) { @($snapshot.Groups | ForEach-Object { [ordered]@{ id = [string]$_.Id; displayName = [string]$_.DisplayName } }) } else { @() })
             Manager                   = $(if ($null -ne $snapshot -and $null -ne $snapshot.Manager) { [ordered]@{ id = [string]$snapshot.Manager.Id; displayName = [string]$snapshot.Manager.DisplayName; userPrincipalName = [string]$snapshot.Manager.UserPrincipalName } } else { $null })
@@ -6904,7 +7073,7 @@ function Invoke-OnboardCsvBatch {
 $mainXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Microsoft 365 User Onboarding" Height="1000" Width="1520" MinHeight="860" MinWidth="1280"
+        Title="Microsoft 365 User Onboarding" Height="1280" Width="1520" MinHeight="640" MinWidth="1200"
         WindowStartupLocation="CenterScreen" Background="#F1F4F8" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
@@ -7084,7 +7253,7 @@ $mainXaml = @'
         <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="HeaderOperatorText" Text="Not connected" Foreground="#FFFFFF" FontSize="12" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
           <TextBlock x:Name="HeaderProfileText" Text="Permission profile: provisioning (not connected)" Foreground="#A9C1D9" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0"/>
-          <TextBlock x:Name="VersionText" Text="v1.3.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+          <TextBlock x:Name="VersionText" Text="v1.4.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
           <Button x:Name="HeaderGitHubButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Height="23" Padding="8,0" FontSize="11" HorizontalAlignment="Right" Margin="0,4,0,0" ToolTip="Open the project page on GitHub"/>
         </StackPanel>
       </Grid>
@@ -7123,7 +7292,8 @@ $mainXaml = @'
     <!-- Main tabs -->
     <TabControl x:Name="MainTabs" Grid.Row="2" Margin="10,6,10,0" Background="Transparent" BorderThickness="0" Padding="0">
       <TabItem Header="New User" Style="{StaticResource Tab}">
-        <Grid Margin="4,4,4,2">
+        <ScrollViewer x:Name="NewUserScrollViewer" Margin="4,4,4,2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
+        <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1.02*" MinWidth="350"/>
             <ColumnDefinition Width="10"/>
@@ -7550,10 +7720,12 @@ $mainXaml = @'
             </Border>
           </Grid>
         </Grid>
+        </ScrollViewer>
       </TabItem>
 
       <TabItem Header="Restore" Style="{StaticResource Tab}">
-        <Grid Margin="4,4,4,2">
+        <ScrollViewer x:Name="RestoreScrollViewer" Margin="4,4,4,2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
+        <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1.15*" MinWidth="460"/>
             <ColumnDefinition Width="10"/>
@@ -7563,30 +7735,30 @@ $mainXaml = @'
           <StackPanel Grid.Column="0">
             <Border Style="{StaticResource CardTight}">
               <StackPanel>
-                <TextBlock Text="1. Export or import a permissions snapshot" Style="{StaticResource CardHead}"/>
-                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,4,0,0" Text="Export the direct licenses, direct group memberships and manager of an existing user before they leave or take a break (for example interns on a summer break). Later, import the JSON snapshot to restore that access."/>
+                <TextBlock Text="1. Export or import a permissions JSON" Style="{StaticResource CardHead}"/>
+                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,4,0,0" Text="Export the direct licenses, direct group memberships and manager of an existing user before they leave or take a break (for example interns on a summer break). Later, import that snapshot JSON - or the JSON saved when the user was created (&lt;username&gt;_onboarding_&lt;date&gt;_&lt;time&gt;.json) - to restore their access."/>
                 <TextBlock Text="Existing user UPN *" Style="{StaticResource LabelTight}"/>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBox Grid.Column="0" x:Name="RestoreTargetUpnInput" Style="{StaticResource Tb}" Height="29" Margin="0,0,8,0" ToolTip="UPN of the existing user whose permissions will be exported or restored. Importing a snapshot fills this automatically."/>
+                  <TextBox Grid.Column="0" x:Name="RestoreTargetUpnInput" Style="{StaticResource Tb}" Height="29" Margin="0,0,8,0" ToolTip="UPN of the existing user whose permissions will be exported or restored. Importing a snapshot or an onboarding run JSON fills this automatically."/>
                   <Button Grid.Column="1" x:Name="RestoreExportButton" Content="Export snapshot" Style="{StaticResource Btn}" Height="29" Width="124" ToolTip="Read the user's current direct licenses, direct groups and manager and save them to a JSON file. Read-only: no changes are made to the tenant."/>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                  <Button x:Name="RestoreImportButton" Content="Import snapshot JSON" Style="{StaticResource Btn}" Height="29" Width="152" Margin="0,0,8,0" ToolTip="Load and validate a permissions snapshot JSON file exported by this tool. Nothing is written to the tenant until you confirm a restore."/>
-                  <Button x:Name="RestoreClearButton" Content="Clear" Style="{StaticResource Btn}" Height="29" Width="76" ToolTip="Clear the loaded snapshot and target UPN from this tab."/>
+                  <Button x:Name="RestoreImportButton" Content="Import JSON" Style="{StaticResource Btn}" Height="29" Width="124" Margin="0,0,8,0" ToolTip="Load and validate a permissions snapshot JSON or an onboarding run JSON saved during user creation. Nothing is written to the tenant until you confirm a restore."/>
+                  <Button x:Name="RestoreClearButton" Content="Clear" Style="{StaticResource Btn}" Height="29" Width="76" ToolTip="Clear the loaded snapshot or onboarding run JSON and target UPN from this tab."/>
                 </StackPanel>
-                <TextBlock x:Name="RestoreSnapshotStatusText" Style="{StaticResource Hint}" FontSize="10.5" Margin="0,7,0,0" Text="No permissions snapshot is loaded."/>
+                <TextBlock x:Name="RestoreSnapshotStatusText" Style="{StaticResource Hint}" FontSize="10.5" Margin="0,7,0,0" Text="No permissions snapshot or onboarding run JSON is loaded."/>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource CardTight}">
               <StackPanel>
-                <TextBlock Text="2. Snapshot preview" Style="{StaticResource CardHead}"/>
-                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,4,0,5" Text="Read-only preview of what the imported snapshot contains and what restore will try to put back. The live user is read again when the restore runs."/>
+                <TextBlock Text="2. Restore source preview" Style="{StaticResource CardHead}"/>
+                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,4,0,5" Text="Read-only preview of what the imported permissions snapshot or onboarding run JSON contains and what restore will try to put back. The live user is read again when the restore runs."/>
                 <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Background="#FBFCFE">
-                  <TextBox x:Name="RestorePreviewBox" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="11" Foreground="#1F2D3D" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,6" Height="300" IsTabStop="False" Text="No permissions snapshot is loaded. Export a snapshot for an existing user, or import a previously exported JSON file."/>
+                  <TextBox x:Name="RestorePreviewBox" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="11" Foreground="#1F2D3D" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,6" Height="300" IsTabStop="False" Text="No permissions snapshot or onboarding run JSON is loaded. Export a snapshot for an existing user, or import a previously exported snapshot or an onboarding run JSON."/>
                 </Border>
               </StackPanel>
             </Border>
@@ -7599,7 +7771,7 @@ $mainXaml = @'
                 <CheckBox x:Name="RestoreDryRunCheck" Content="Dry run (preview the restore only - no changes to the tenant)" Style="{StaticResource Chk}" Margin="0,6,0,0" IsChecked="True"/>
                 <TextBlock x:Name="RestoreModeText" Style="{StaticResource Hint}" FontSize="10.5" Margin="0,0,0,4" Text="Restore mode: Dry run - nothing will be written to the tenant."/>
                 <Button x:Name="RestoreRunButton" Content="Restore dry run" Style="{StaticResource BtnPrimary}" Height="34" HorizontalAlignment="Stretch" Margin="0,6,0,0"/>
-                <TextBlock x:Name="RestoreStatusText" Style="{StaticResource Hint}" FontSize="10.5" Margin="0,7,0,0" Text="Import a snapshot, confirm the target UPN, then run a dry run to preview the restore."/>
+                <TextBlock x:Name="RestoreStatusText" Style="{StaticResource Hint}" FontSize="10.5" Margin="0,7,0,0" Text="Import a permissions snapshot or onboarding run JSON, confirm the target UPN, then run a dry run to preview the restore."/>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource CardTight}">
@@ -7609,11 +7781,13 @@ $mainXaml = @'
                 <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Licenses: direct licenses from the snapshot are assigned, including their disabled plans. Missing or non-assignable licenses and licenses with no available seat are skipped with a warning. Licenses already assigned are updated only when their disabled plans differ."/>
                 <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Groups: direct group memberships from the snapshot are added. Dynamic, on-premises synced and role-assignable (privileged) groups are skipped for safety and reported as warnings. Existing memberships not in the snapshot are never removed."/>
                 <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Manager: the manager recorded in the snapshot is restored when it differs from the current manager. A snapshot without a manager leaves the current manager unchanged and records a warning."/>
-                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Live restore requires the provisioning permission profile and a typed confirmation of the target UPN when safety.requireTypedConfirmation is true. Each run writes its own audit log and JSON summary in the culture-dated year and month folder using the target username, for example 2026\12\jdoe_onboarding_29122026_0125.log."/>
+                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Onboarding creation JSON: the JSON run summary saved with each creation run can be imported directly instead of a snapshot. It provides the account-enabled state, licenses with disabled plans, groups and manager recorded when the account was created. Only completed creation runs (Outcome Created or CreatedWithWarnings) are accepted; dry-run and failed run files are rejected. Group safety flags are not stored in a creation JSON, so each group is re-checked live before it is added."/>
+                <TextBlock Style="{StaticResource Hint}" FontSize="10.5" Margin="0,5,0,0" Text="Live restore requires the provisioning permission profile and a typed confirmation of the target UPN when safety.requireTypedConfirmation is true. Each run writes its own audit log and JSON summary in the culture-dated year and month-name folder using the target username, for example 2026\December\jdoe_onboarding_30122026_0131.log."/>
               </StackPanel>
             </Border>
           </StackPanel>
         </Grid>
+        </ScrollViewer>
       </TabItem>
 
       <TabItem Header="Configuration" Style="{StaticResource Tab}">
@@ -7622,7 +7796,7 @@ $mainXaml = @'
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
-          <TextBlock Grid.Row="0" Style="{StaticResource Hint}" Margin="2,0,0,8" Text="Read-only view of the configuration currently loaded. Edit onboarding.config.json in a text editor, validate it with -CheckConfig, then select Reload config."/>
+          <TextBlock Grid.Row="0" Style="{StaticResource Hint}" Margin="2,0,0,8" Text="Read-only view of the configuration currently loaded. Edit onboarding.config.json with setup.ps1 (the WPF configuration editor) or a text editor, validate it with -CheckConfig, then select Reload config."/>
           <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
@@ -7674,8 +7848,9 @@ $mainXaml = @'
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="7. Optional helpers: enter a colleague UPN to copy their configured group memberships and direct licenses at run time; record a ticket/approval reference (and optional webhook events); export the plan for approval; import a CSV for bulk onboarding (onboarding-template.csv); or use Resume failed steps to re-run only the failed follow-up steps of the last created user."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Partial success: a failure after the user is created is reported as User created successfully plus the failed step (manager assignment, license assignment, group membership, lifecycle attributes, TAP or verification) with the Graph error code and remediation. The account is never deleted automatically; fix the failed step in Microsoft 365 or use Resume failed steps, and record it in the ticket."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Resilience: every Microsoft Graph request includes the /v1.0 version segment and retries transient failures (HTTP 408/425/429/5xx and throttling) with exponential backoff, honouring Retry-After as configured in options.retry."/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="8. Restore tab: export a permissions snapshot (direct licenses with disabled plans, direct group memberships and manager) for an existing user before they leave, disable the account, or take a break. Later import the snapshot JSON, confirm the target UPN and run a restore. Restore re-enables the account when the snapshot shows it enabled, re-assigns direct licenses, adds safe direct groups and restores the manager. Existing access not in the snapshot is never removed; dynamic, synced and role-assignable groups and licences without available seats are skipped with warnings."/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Logs: each create, resume and restore run writes its own log in a year and month folder under the log folder, named &lt;username&gt;_onboarding_&lt;date&gt;_&lt;HHmm&gt;.log using the user's username scheme (for example jdoe, john.doe or doej). The date follows the Windows regional short-date setting with separators removed (for example 25122026 on a UK-region machine or 12252026 on a US-region machine) and the time is 24-hour HHmm. The JSON run summary is saved beside the log with the same name and a .json extension. The session log uses the same scheme with the signed-in operator name. Exported permission snapshots default to &lt;username&gt;_permissions_&lt;date&gt;_&lt;HHmm&gt;.json. Use Change log folder to pick and remember another folder. The activity log on the main tab starts minimised and can be expanded with Show log."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="8. Restore tab: export a permissions snapshot (direct licenses with disabled plans, direct group memberships and manager) for an existing user before they leave, disable the account, or take a break. Later import that snapshot JSON - or import the onboarding run JSON saved when the user was created - confirm the target UPN and run a restore. A creation JSON is accepted only when its Outcome is Created or CreatedWithWarnings; it provides the account-enabled state, licenses, groups and manager recorded at creation. Restore re-enables the account when the source shows it enabled, re-assigns direct licenses, adds safe direct groups and restores the manager. Existing access not in the source is never removed; dynamic, synced and role-assignable groups and licences without available seats are skipped with warnings."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Logs: each create, resume and restore run writes its own log in a year and month-name folder under the log folder (for example 2026\December), named &lt;username&gt;_onboarding_&lt;date&gt;_&lt;HHmm&gt;.log using the user's username scheme (for example jdoe, john.doe or doej). The date follows the Windows regional short-date field order with separators removed and two-digit day/month (for example 30122026 on a UK-region machine, 12302026 on a US-region machine, and 12052026 for 5 December in the US) and the time is 24-hour HHmm. The JSON run summary is saved beside the log with the same name and a .json extension. The session log uses the same scheme with the signed-in operator name. Exported permission snapshots default to &lt;username&gt;_permissions_&lt;date&gt;_&lt;HHmm&gt;.json. Use Change log folder to pick and remember another folder. The activity log on the main tab starts minimised and can be expanded with Show log."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Configuration editor: run setup.ps1 in the same folder for a WPF form that edits onboarding.config.json section by section (organization, username formats, locations, licenses, groups, departments, options and safety), validates the JSON with M365-Onboarding-GUI.ps1 -CheckConfig, and saves it safely. It never stores credentials."/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Card}">
@@ -7691,7 +7866,7 @@ $mainXaml = @'
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="About and links" Style="{StaticResource CardHeader}"/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.3.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, culture-dated year/month audit logs and JSON summaries, and full audit logging."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.4.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, restore directly from the onboarding run JSON saved at user creation, year and English month-name audit logs and JSON summaries, a WPF configuration editor (setup.ps1), and full audit logging."/>
                   <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <Button x:Name="GitHubLinkButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Width="132" Margin="0,0,8,0"/>
                     <Button x:Name="PortfolioLinkButton" Content="Portfolio" Style="{StaticResource BtnSmall}" Width="90" Margin="0,0,8,0"/>
@@ -7730,7 +7905,7 @@ $mainXaml = @'
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Licenses are derived from the connected tenant's subscribed SKUs, so no hard-coded catalog is required. A license marked not assignable is missing, disabled or not applicable to users (AppliesTo); seat counts include only enabled subscriptions."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Group not resolved: verify the display name is unique, or set the group object id (GUID) in the configuration. Dynamic groups cannot be assigned manually. Synced groups may reject cloud membership changes."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Username unavailable: adjust username.formats, collision.maxAttempts or collision.suffixStart, or add reserved names to avoid."/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Config invalid: run .\M365-Onboarding-GUI.ps1 -CheckConfig. Every error is listed; no PowerShell code from the configuration is ever executed."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Config invalid: run .\M365-Onboarding-GUI.ps1 -CheckConfig. Every error is listed; no PowerShell code from the configuration is ever executed. To edit safely, run .\setup.ps1 (WPF configuration editor), which validates with -CheckConfig before saving."/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -7793,7 +7968,7 @@ try {
 $script:Window = $window
 
 $controlNames = @(
-    'RootPanel', 'HeaderLogoBorder', 'HeaderLogoImage', 'HeaderOperatorText', 'HeaderProfileText', 'ConfigSummaryText', 'ConfigPathText', 'GraphStatusText', 'GraphConnectButton', 'TenantInput', 'ReloadConfigButton', 'MainTabs',
+    'RootPanel', 'HeaderLogoBorder', 'HeaderLogoImage', 'HeaderOperatorText', 'HeaderProfileText', 'ConfigSummaryText', 'ConfigPathText', 'GraphStatusText', 'GraphConnectButton', 'TenantInput', 'ReloadConfigButton', 'MainTabs', 'NewUserScrollViewer', 'RestoreScrollViewer',
     'IdentityCard', 'RoleCard', 'ManagerCard', 'AccountCard', 'LicenseSectionPanel', 'GroupSectionPanel', 'LicenseHiddenHint', 'ContractorCheck', 'ContractorHintText',
     'FirstNameInput', 'LastNameInput', 'DisplayNameInput', 'DisplayNameHint', 'UsernamePreviewText', 'UsernameStatusText', 'FormatCombo', 'DomainCombo',
     'DepartmentCombo', 'LocationCombo', 'JobTitleCombo', 'UsageLocationCombo', 'OfficeValueText', 'CompanyValueText', 'AddressValueText', 'LanguageValueText',
@@ -9326,7 +9501,10 @@ function Show-OnboardTextDialog {
       <TextBox x:Name="DlgText" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" Foreground="#1F2D3D" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10" IsTabStop="False"/>
     </Border>
     <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#DCE3EB" BorderThickness="0,1,0,0" Padding="16,10">
-      <Button x:Name="DlgOk" Content="OK" Style="{StaticResource DlgBtn}" Width="110" HorizontalAlignment="Right" IsDefault="True" IsCancel="True"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="DlgCopy" Content="Copy" Style="{StaticResource DlgBtn}" Width="104" Margin="0,0,8,0" Background="#FFFFFF" Foreground="#1F2D3D" BorderBrush="#C7D2DE" ToolTip="Copy this summary text to the clipboard"/>
+        <Button x:Name="DlgOk" Content="OK" Style="{StaticResource DlgBtn}" Width="110" IsDefault="True" IsCancel="True"/>
+      </StackPanel>
     </Border>
   </Grid>
 </Window>
@@ -9342,6 +9520,28 @@ function Show-OnboardTextDialog {
     $sub = $dlg.FindName('DlgSub')
     if ([string]::IsNullOrWhiteSpace($SubHeader)) { $sub.Visibility = [System.Windows.Visibility]::Collapsed } else { $sub.Text = $SubHeader }
     $ok = $dlg.FindName('DlgOk')
+    $copy = $dlg.FindName('DlgCopy')
+    $copy.Add_Click({
+            param($sender, $e)
+            $w = [System.Windows.Window]::GetWindow($sender)
+            if (-not $w) { return }
+            $tb = $w.FindName('DlgText')
+            if (-not $tb) { return }
+            $copied = $false
+            for ($attempt = 1; $attempt -le 4; $attempt++) {
+                try {
+                    [System.Windows.Clipboard]::SetText([string]$tb.Text)
+                    $copied = $true
+                    break
+                } catch {
+                    if ($attempt -lt 4) { Start-Sleep -Milliseconds 60 }
+                }
+            }
+            $btn = $w.FindName('DlgCopy')
+            if ($btn) {
+                if ($copied) { $btn.Content = 'Copied' } else { $btn.Content = 'Copy failed' }
+            }
+        })
     $ok.Add_Click({
             param($sender, $e)
             $w = [System.Windows.Window]::GetWindow($sender)
@@ -10976,13 +11176,13 @@ function Export-OnboardPlanUi {
 }
 
 function Import-OnboardRestoreSnapshotUi {
-    <# Prompts for a permissions snapshot JSON file, validates it strictly and loads it into the Restore tab. #>
+    <# Prompts for a permissions snapshot JSON or an onboarding run JSON file, validates it strictly and loads it into the Restore tab. #>
     [CmdletBinding()]
     param()
     if ($script:Sync.Busy -or $null -ne $script:PendingOp -or $null -ne $script:SearchOp) { return }
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
-    $dlg.Title = 'Import permissions snapshot JSON'
-    $dlg.Filter = 'Permissions snapshot JSON (*.json)|*.json|All files (*.*)|*.*'
+    $dlg.Title = 'Import permissions snapshot or onboarding run JSON'
+    $dlg.Filter = 'JSON files (*.json)|*.json|All files (*.*)|*.*'
     $dlg.CheckFileExists = $true
     $dlg.Multiselect = $false
     try {
@@ -10997,26 +11197,30 @@ function Import-OnboardRestoreSnapshotUi {
     try {
         $info = New-Object System.IO.FileInfo($path)
         if (-not $info.Exists) { throw 'The selected file no longer exists.' }
-        if ($info.Length -gt 5242880) { throw 'The selected snapshot file is larger than 5 MB and was rejected.' }
+        if ($info.Length -gt 5242880) { throw 'The selected JSON file is larger than 5 MB and was rejected.' }
         $raw = [System.IO.File]::ReadAllText($path)
     } catch { $readError = Get-OnboardErrorText $_ }
     if ($readError) {
-        $script:RestoreStatusText.Text = ('Snapshot import failed: {0}' -f $readError)
-        Write-OnboardLog 'WARN' 'Restore' ('Snapshot import rejected for {0}: {1}' -f $path, $readError)
-        [System.Windows.MessageBox]::Show($script:Window, $readError, 'Snapshot import failed', 'OK', 'Warning') | Out-Null
+        $script:RestoreStatusText.Text = ('Import failed: {0}' -f $readError)
+        Write-OnboardLog 'WARN' 'Restore' ('Restore source import rejected for {0}: {1}' -f $path, $readError)
+        [System.Windows.MessageBox]::Show($script:Window, $readError, 'JSON import failed', 'OK', 'Warning') | Out-Null
         Update-UiChrome
         return
     }
     $parsed = ConvertFrom-OnboardRestoreSnapshot -Json $raw
     if (-not [bool]$parsed.Ok) {
         $msg = [string]$parsed.Error
-        $script:RestoreStatusText.Text = ('Snapshot import rejected: {0}' -f $msg)
-        Write-OnboardLog 'WARN' 'Restore' ('Snapshot import rejected for {0}: {1}' -f $path, $msg)
-        [System.Windows.MessageBox]::Show($script:Window, ('The selected file is not a valid permissions snapshot.{0}{0}{1}' -f [Environment]::NewLine, $msg), 'Snapshot import rejected', 'OK', 'Warning') | Out-Null
+        $script:RestoreStatusText.Text = ('Import rejected: {0}' -f $msg)
+        Write-OnboardLog 'WARN' 'Restore' ('Restore source import rejected for {0}: {1}' -f $path, $msg)
+        [System.Windows.MessageBox]::Show($script:Window, ('The selected file is not a valid permissions snapshot or onboarding run JSON.{0}{0}{1}' -f [Environment]::NewLine, $msg), 'JSON import rejected', 'OK', 'Warning') | Out-Null
         Update-UiChrome
         return
     }
     $snap = $parsed.Snapshot
+    $snapSource = ''
+    try { $snapSource = [string]$snap.Source } catch { $snapSource = '' }
+    $isRunRecord = ($snapSource -eq 'OnboardingRun')
+    $sourceLabel = if ($isRunRecord) { 'Onboarding run JSON' } else { 'Permissions snapshot' }
     $script:RestoreSnapshot = $snap
     $script:RestoreSnapshotJson = $raw
     $script:RestoreSnapshotPath = $path
@@ -11038,14 +11242,25 @@ function Import-OnboardRestoreSnapshotUi {
     $targetLabel = if ($snapUpn) { $snapUpn } elseif ($snapNick) { $snapNick } else { 'unknown user' }
     $exportedText = if ($snap.ExportedAt) { [string]$snap.ExportedAt } else { '(date not recorded)' }
     $versionLabel = if ($snap.ToolVersion) { [string]$snap.ToolVersion } else { 'unknown' }
-    $script:RestoreSnapshotStatusText.Text = ('Snapshot loaded for {0} from {1} (exported {2} by v{3}): {4} license(s), {5} group(s), manager: {6}.' -f $targetLabel, [System.IO.Path]::GetFileName($path), $exportedText, $versionLabel, $licCount, $grpCount, $mgrText)
-    if ([string]::IsNullOrWhiteSpace($snapUpn)) {
-        $script:RestoreStatusText.Text = 'Snapshot imported, but it has no userPrincipalName. Enter the target UPN above and run a dry run to preview the restore. The snapshot is applied to the UPN you enter.'
+    $fileLabel = [System.IO.Path]::GetFileName($path)
+    if ($isRunRecord) {
+        $outcomeText = ''
+        try { $outcomeText = [string]$snap.SourceOutcome } catch { $outcomeText = '' }
+        $script:RestoreSnapshotStatusText.Text = ('Onboarding run JSON loaded for {0} from {1} (completed {2} by v{3}, Outcome {4}): {5} license(s), {6} group(s), manager: {7}.' -f $targetLabel, $fileLabel, $exportedText, $versionLabel, $outcomeText, $licCount, $grpCount, $mgrText)
     } else {
-        $script:RestoreStatusText.Text = ('Snapshot imported for {0}. Confirm the target UPN, then run a dry run to preview the restore.' -f $snapUpn)
+        $script:RestoreSnapshotStatusText.Text = ('Snapshot loaded for {0} from {1} (exported {2} by v{3}): {4} license(s), {5} group(s), manager: {6}.' -f $targetLabel, $fileLabel, $exportedText, $versionLabel, $licCount, $grpCount, $mgrText)
     }
-    $script:Sync.Status = ('Permissions snapshot imported: {0}.' -f [System.IO.Path]::GetFileName($path))
-    Write-OnboardLog 'OK' 'Restore' ('Permissions snapshot imported from {0}: user {1}, {2} license(s), {3} group(s), manager: {4}.' -f $path, $targetLabel, $licCount, $grpCount, $mgrText)
+    if ([string]::IsNullOrWhiteSpace($snapUpn)) {
+        $script:RestoreStatusText.Text = ('{0} imported, but it has no userPrincipalName. Enter the target UPN above and run a dry run to preview the restore. The imported permissions are applied to the UPN you enter.' -f $sourceLabel)
+    } else {
+        $script:RestoreStatusText.Text = ('{0} imported for {1}. Confirm the target UPN, then run a dry run to preview the restore.' -f $sourceLabel, $snapUpn)
+    }
+    $script:Sync.Status = ('{0} imported: {1}.' -f $sourceLabel, $fileLabel)
+    if ($isRunRecord) {
+        Write-OnboardLog 'OK' 'Restore' ('Onboarding run JSON imported from {0}: user {1}, {2} license(s), {3} group(s), manager: {4}.' -f $path, $targetLabel, $licCount, $grpCount, $mgrText)
+    } else {
+        Write-OnboardLog 'OK' 'Restore' ('Permissions snapshot imported from {0}: user {1}, {2} license(s), {3} group(s), manager: {4}.' -f $path, $targetLabel, $licCount, $grpCount, $mgrText)
+    }
     Update-UiChrome
 }
 
@@ -11066,9 +11281,9 @@ function Clear-OnboardRestoreUi {
     } finally {
         $script:SuppressEvents = $false
     }
-    $script:RestoreSnapshotStatusText.Text = 'No permissions snapshot is loaded.'
-    $script:RestorePreviewBox.Text = 'No permissions snapshot is loaded. Export a snapshot for an existing user, or import a previously exported JSON file.'
-    $script:RestoreStatusText.Text = 'Restore form cleared. Import a snapshot, confirm the target UPN, then run a dry run to preview the restore.'
+    $script:RestoreSnapshotStatusText.Text = 'No permissions snapshot or onboarding run JSON is loaded.'
+    $script:RestorePreviewBox.Text = 'No permissions snapshot or onboarding run JSON is loaded. Export a snapshot for an existing user, or import a previously exported snapshot or an onboarding run JSON.'
+    $script:RestoreStatusText.Text = 'Restore form cleared. Import a permissions snapshot or onboarding run JSON, confirm the target UPN, then run a dry run to preview the restore.'
     $script:Sync.Status = 'Restore form cleared.'
     Write-OnboardLog 'INFO' 'Restore' 'Restore form cleared; the loaded snapshot reference was removed from the tab.'
     Update-UiChrome
@@ -11141,8 +11356,8 @@ function Start-OnboardRestoreRunUi {
     }
     $snapshot = $script:RestoreSnapshot
     if ($null -eq $snapshot) {
-        $script:RestoreStatusText.Text = 'Import a permissions snapshot JSON file before restoring access.'
-        $script:Sync.Status = 'Import a permissions snapshot before restoring.'
+        $script:RestoreStatusText.Text = 'Import a permissions snapshot JSON or onboarding run JSON file before restoring access.'
+        $script:Sync.Status = 'Import a permissions snapshot or onboarding run JSON before restoring.'
         Update-UiChrome
         return
     }
@@ -11203,8 +11418,8 @@ function Start-OnboardRestoreRunUi {
     $planLines.Add(('Target user      : {0}' -f $targetUpn))
     $snapUpn = ''
     try { $snapUpn = [string]$snapshot.User.UserPrincipalName } catch { $snapUpn = '' }
-    if ($snapUpn -and ($snapUpn -ine $targetUpn)) { $planLines.Add(('Snapshot user    : {0}  |  NOTE: different from the target UPN; the snapshot is applied to the target user above.' -f $snapUpn)) }
-    if (-not [string]::IsNullOrWhiteSpace([string]$script:RestoreSnapshotPath)) { $planLines.Add(('Snapshot file    : {0}' -f [string]$script:RestoreSnapshotPath)) }
+    if ($snapUpn -and ($snapUpn -ine $targetUpn)) { $planLines.Add(('Source user      : {0}  |  NOTE: different from the target UPN; the imported permissions are applied to the target user above.' -f $snapUpn)) }
+    if (-not [string]::IsNullOrWhiteSpace([string]$script:RestoreSnapshotPath)) { $planLines.Add(('Source JSON file : {0}' -f [string]$script:RestoreSnapshotPath)) }
     $planLines.Add('')
     $planLines.Add($snapshotText)
     $planLines.Add('')
@@ -11832,6 +12047,17 @@ if ($null -ne $a0 -and $a0.Ok) {
 $script:Sync.Status = 'Ready. Connect to Microsoft Graph to begin.'
 Update-PermissionViews
 Update-OnboardPlan
+
+# ---- Fit the opening window to the available screen area (content also scrolls if the screen is shorter) ----
+try {
+    $workArea = [System.Windows.SystemParameters]::WorkArea
+    $targetWidth = [Math]::Min(1520, [Math]::Max(900, ($workArea.Width - 24)))
+    $targetHeight = [Math]::Min(1280, [Math]::Max(480, ($workArea.Height - 24)))
+    $script:Window.Width = $targetWidth
+    $script:Window.Height = $targetHeight
+    $script:Window.MinWidth = [Math]::Min(1200, $targetWidth)
+    $script:Window.MinHeight = [Math]::Min(640, $targetHeight)
+} catch { }
 
 # ---- Show the window (blocking) ---------------------------------------------------------------------
 try {

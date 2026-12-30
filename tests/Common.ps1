@@ -21,7 +21,7 @@ foreach ($definition in $functionDefinitions) {
 
 # Script-scope constants normally initialised at the top of the application script.
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.3.0'
+$script:ToolVersion = '1.4.0'
 $script:ReleaseDate = '2026-12-30'
 $script:SupportedSchemaVersion = '1.0'
 $script:MaxUsernameCandidateCount = 80
@@ -245,6 +245,93 @@ function New-OnboardTestSnapshotJson {
         [string]$ExportedAt = '2026-12-20T10:00:00.0000000+00:00'
     )
     $doc = New-OnboardTestSnapshotDoc -Upn $Upn -MailNickname $MailNickname -DisplayName $DisplayName -AccountEnabled $AccountEnabled -Licenses $Licenses -Groups $Groups -Manager $Manager -NoManager:$NoManager -ExportedAt $ExportedAt
+    return ($doc | ConvertTo-Json -Depth 12)
+}
+
+function New-OnboardTestRunSummaryDoc {
+    <# Returns an onboarding creation run summary document (same shape as <username>_onboarding_<date>_<time>.json) for tests. #>
+    param(
+        [string]$Outcome = 'Created',
+        [string]$RunId = '20261230_010857-43cba0a1',
+        [string]$Upn = 'jdoe@contoso.com',
+        [string]$MailNickname = 'jdoe',
+        [string]$DisplayName = 'John Doe',
+        [string]$UserId = 'created-user-id',
+        [bool]$AccountEnabled = $true,
+        [AllowEmptyCollection()][object[]]$Licenses = $null,
+        [AllowEmptyCollection()][object[]]$Groups = $null,
+        [object]$Manager = $null,
+        [switch]$NoManager,
+        [switch]$NoCreatedUser,
+        [string]$StartedAt = '2026-12-30T01:08:57.6039166+00:00',
+        [string]$CompletedAt = '2026-12-30T01:08:59.3873956+00:00',
+        [string]$ToolVersion = '1.4.0'
+    )
+    if ($null -eq $Licenses) {
+        $Licenses = @([ordered]@{ Key = 'm365-e3'; DisplayName = 'Microsoft 365 E3'; SkuPartNumber = 'SPE_E3'; SkuId = 'sku-m365-e3'; DisabledPlans = @('SWAY') })
+    }
+    if ($null -eq $Groups) {
+        $Groups = @([ordered]@{ Key = 'all-staff'; Id = 'group-1'; DisplayName = 'All Staff' })
+    }
+    if ($NoManager) {
+        $Manager = $null
+    } elseif ($null -eq $Manager) {
+        $Manager = [ordered]@{ Id = 'manager-1'; DisplayName = 'Morgan Manager'; UserPrincipalName = 'mmanager@contoso.com' }
+    }
+    $request = [ordered]@{
+        DisplayName       = $DisplayName
+        FirstName         = 'John'
+        LastName          = 'Doe'
+        UserPrincipalName = $Upn
+        MailNickname      = $MailNickname
+        Manager           = $Manager
+        Licenses          = @($Licenses)
+        Groups            = @($Groups)
+        AccountEnabled    = $AccountEnabled
+    }
+    $doc = [ordered]@{
+        Tool        = 'M365-Onboarding-GUI'
+        ToolVersion = $ToolVersion
+        RunId       = $RunId
+        StartedAt   = $StartedAt
+        CompletedAt = $CompletedAt
+        Outcome     = $Outcome
+        Mode        = 'Live'
+        Request     = $request
+        Steps       = @()
+        Errors      = @()
+        Warnings    = @()
+    }
+    if (-not $NoCreatedUser) {
+        $doc['CreatedUser'] = [ordered]@{
+            Id                = $UserId
+            DisplayName       = $DisplayName
+            UserPrincipalName = $Upn
+            MailNickname      = $MailNickname
+        }
+    }
+    return $doc
+}
+
+function New-OnboardTestRunSummaryJson {
+    <# Convenience wrapper returning the JSON string of New-OnboardTestRunSummaryDoc. #>
+    param(
+        [string]$Outcome = 'Created',
+        [string]$RunId = '20261230_010857-43cba0a1',
+        [string]$Upn = 'jdoe@contoso.com',
+        [string]$MailNickname = 'jdoe',
+        [string]$DisplayName = 'John Doe',
+        [string]$UserId = 'created-user-id',
+        [bool]$AccountEnabled = $true,
+        [AllowEmptyCollection()][object[]]$Licenses = $null,
+        [AllowEmptyCollection()][object[]]$Groups = $null,
+        [object]$Manager = $null,
+        [switch]$NoManager,
+        [switch]$NoCreatedUser,
+        [string]$StartedAt = '2026-12-30T01:08:57.6039166+00:00',
+        [string]$CompletedAt = '2026-12-30T01:08:59.3873956+00:00'
+    )
+    $doc = New-OnboardTestRunSummaryDoc -Outcome $Outcome -RunId $RunId -Upn $Upn -MailNickname $MailNickname -DisplayName $DisplayName -UserId $UserId -AccountEnabled $AccountEnabled -Licenses $Licenses -Groups $Groups -Manager $Manager -NoManager:$NoManager -NoCreatedUser:$NoCreatedUser -StartedAt $StartedAt -CompletedAt $CompletedAt
     return ($doc | ConvertTo-Json -Depth 12)
 }
 

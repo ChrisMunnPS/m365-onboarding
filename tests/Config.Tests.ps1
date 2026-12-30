@@ -29,6 +29,44 @@ Describe 'Configuration validation' {
         $result.Config.safety.maxCreatesPerSession | Should -Be 10
     }
 
+    It 'accepts single-item arrays and empty optional arrays without unrolling them' {
+        $result = Get-OnboardTestConfig { param($c)
+            $c.organization.allowedDomains = @('contoso.com')
+            $c.username.formats = @($c.username.formats[0])
+            $c.username.reserved = @('admin')
+            $c.usageLocations = @($c.usageLocations[0])
+            $c.locations = @($c.locations[0])
+            $c.licenses = @($c.licenses[0])
+            $c.groups = @($c.groups[0])
+            $c.departments = @($c.departments[0])
+            $c.departments[0].jobTitles = @('Sole Title')
+            $c.departments[0].defaultJobTitle = 'Sole Title'
+            $c.departments[0].licenseKeys = @('m365-e3')
+            $c.departments[0].groupKeys = @('all-staff')
+            $c.defaults.departmentId = [string]$c.departments[0].id
+            $c.defaults.locationId = [string]$c.locations[0].id
+            $c.options.contractor.excludeGroupKeys = @()
+            $c.options.contractor.extraGroupKeys = @()
+            $c.options.copyAccess.excludeGroupKeys = @()
+            $c.options.copyAccess.enabled = $false
+        }
+        $result.Ok | Should -BeTrue
+        @($result.Errors).Count | Should -Be 0
+        @($result.Config.organization.allowedDomains) | Should -Be @('contoso.com')
+        @($result.Config.username.formats).Count | Should -Be 1
+        @($result.Config.username.reserved) | Should -Be @('admin')
+        @($result.Config.usageLocations).Count | Should -Be 1
+        @($result.Config.locations).Count | Should -Be 1
+        @($result.Config.licenses).Count | Should -Be 1
+        @($result.Config.groups).Count | Should -Be 1
+        @($result.Config.departments).Count | Should -Be 1
+        @($result.Config.departments[0].jobTitles) | Should -Be @('Sole Title')
+        @($result.Config.departments[0].licenseKeys) | Should -Be @('m365-e3')
+        @($result.Config.departments[0].groupKeys) | Should -Be @('all-staff')
+        @($result.Config.options.contractor.excludeGroupKeys).Count | Should -Be 0
+        @($result.Config.options.copyAccess.excludeGroupKeys).Count | Should -Be 0
+    }
+
     It 'fails with clear errors when required sections are missing' {
         $result = ConvertTo-OnboardConfig -RawJson '{}'
         $result.Ok | Should -Be $false
