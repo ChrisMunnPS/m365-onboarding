@@ -21,8 +21,8 @@ foreach ($definition in $functionDefinitions) {
 
 # Script-scope constants normally initialised at the top of the application script.
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.2.2'
-$script:ReleaseDate = '2026-12-29'
+$script:ToolVersion = '1.3.0'
+$script:ReleaseDate = '2026-12-30'
 $script:SupportedSchemaVersion = '1.0'
 $script:MaxUsernameCandidateCount = 80
 $script:MinPasswordLength = 8
@@ -179,6 +179,73 @@ function New-OnboardTestUsernameCheck {
         LastName      = [string]$Form['LastName']
         Domain        = $domain
     }
+}
+
+function New-OnboardTestSnapshotDoc {
+    <# Returns an ordered permissions snapshot document (same shape as the exported snapshot) for tests. #>
+    param(
+        [string]$Upn = 'jdoe@contoso.com',
+        [string]$MailNickname = 'jdoe',
+        [string]$DisplayName = 'John Doe',
+        [bool]$AccountEnabled = $true,
+        [AllowEmptyCollection()][object[]]$Licenses = $null,
+        [AllowEmptyCollection()][object[]]$Groups = $null,
+        [object]$Manager = $null,
+        [switch]$NoManager,
+        [string]$ExportedAt = '2026-12-20T10:00:00.0000000+00:00',
+        [string]$ToolVersion = '1.3.0'
+    )
+    if ($null -eq $Licenses) {
+        $Licenses = @([ordered]@{ skuId = 'sku-m365-e3'; skuPartNumber = 'SPE_E3'; disabledPlans = @('SWAY') })
+    }
+    if ($null -eq $Groups) {
+        $Groups = @([ordered]@{ id = 'group-1'; displayName = 'All Staff'; isDynamic = $false; isSynced = $false; isRoleAssignable = $false })
+    }
+    if ($NoManager) {
+        $Manager = $null
+    } elseif ($null -eq $Manager) {
+        $Manager = [ordered]@{ id = 'manager-1'; displayName = 'Morgan Manager'; userPrincipalName = 'mmanager@contoso.com' }
+    }
+    return [ordered]@{
+        Tool        = 'M365-Onboarding-GUI'
+        ToolVersion = $ToolVersion
+        ExportedAt  = $ExportedAt
+        User        = [ordered]@{
+            id                = 'snapshot-user-id'
+            displayName       = $DisplayName
+            userPrincipalName = $Upn
+            mailNickname      = $MailNickname
+            accountEnabled    = $AccountEnabled
+        }
+        Licenses    = @($Licenses)
+        Groups      = @($Groups)
+        Manager     = $Manager
+    }
+}
+
+function ConvertTo-OnboardTestSnapshot {
+    <# Parses a snapshot document through ConvertFrom-OnboardRestoreSnapshot and returns the Snapshot. #>
+    param([Parameter(Mandatory)][object]$Doc)
+    $result = ConvertFrom-OnboardRestoreSnapshot -Json ($Doc | ConvertTo-Json -Depth 12)
+    if (-not $result.Ok) { throw ('Test snapshot document was rejected: {0}' -f $result.Error) }
+    return $result.Snapshot
+}
+
+function New-OnboardTestSnapshotJson {
+    <# Convenience wrapper returning the JSON string of New-OnboardTestSnapshotDoc. #>
+    param(
+        [string]$Upn = 'jdoe@contoso.com',
+        [string]$MailNickname = 'jdoe',
+        [string]$DisplayName = 'John Doe',
+        [bool]$AccountEnabled = $true,
+        [AllowEmptyCollection()][object[]]$Licenses = $null,
+        [AllowEmptyCollection()][object[]]$Groups = $null,
+        [object]$Manager = $null,
+        [switch]$NoManager,
+        [string]$ExportedAt = '2026-12-20T10:00:00.0000000+00:00'
+    )
+    $doc = New-OnboardTestSnapshotDoc -Upn $Upn -MailNickname $MailNickname -DisplayName $DisplayName -AccountEnabled $AccountEnabled -Licenses $Licenses -Groups $Groups -Manager $Manager -NoManager:$NoManager -ExportedAt $ExportedAt
+    return ($doc | ConvertTo-Json -Depth 12)
 }
 
 function New-OnboardTestCreateRequest {

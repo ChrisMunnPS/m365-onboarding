@@ -228,7 +228,7 @@ Describe 'Invoke-OnboardCreate' {
             $summary.Request.PSObject.Properties.Name | Should -Not -Contain 'CustomPassword'
 
             $summaryRaw | Should -Not -Match ([regex]::Escape($pwd))
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match ([regex]::Escape($pwd))
             $logRaw | Should -Match 'DRYRUN'
             $resultJson = $result | ConvertTo-Json -Depth 12
@@ -437,7 +437,7 @@ Describe 'Invoke-OnboardCreate' {
 
             $result.Outcome | Should -Be 'DryRun'
             $result.SummaryPath | Should -BeNullOrEmpty
-            @(Get-ChildItem -LiteralPath $script:LogDir -Filter 'OnboardingRun_*.json').Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $script:LogDir -Recurse -Filter '*.json' -ErrorAction SilentlyContinue).Count | Should -Be 0
         }
     }
 
@@ -514,7 +514,7 @@ Describe 'Invoke-OnboardCreate' {
             $summary.Request.PSObject.Properties.Name | Should -Not -Contain 'Password'
             $summary.CreatedUser.Id | Should -Be $script:CreatedUserId
 
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match ([regex]::Escape($pwd))
             $logRaw | Should -Match 'User created: John Doe <jdoe@contoso.com>'
             $logRaw | Should -Match 'Onboarding completed successfully'
@@ -656,7 +656,7 @@ Describe 'Invoke-OnboardCreate' {
             $summary = $summaryRaw | ConvertFrom-Json
             $summary.Request.PasswordMode | Should -Be 'Custom'
             $summary.Request.PSObject.Properties.Name | Should -Not -Contain 'Password'
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match ([regex]::Escape($pwd))
         }
 
@@ -726,7 +726,7 @@ Describe 'Invoke-OnboardCreate' {
             $summaryLicense = @($summary.Steps | Where-Object { $_.Key -eq 'licenses' })[0]
             $summaryLicense.ErrorCode | Should -Be 'Authorization_RequestDenied'
             $summaryRaw | Should -Not -Match ([regex]::Escape($pwd))
-            (Get-Content -LiteralPath $script:LogFile -Raw) | Should -Not -Match ([regex]::Escape($pwd))
+            (Get-Content -LiteralPath $result.LogFile -Raw) | Should -Not -Match ([regex]::Escape($pwd))
         }
     }
 
@@ -861,7 +861,7 @@ Describe 'Invoke-OnboardCreate' {
             @($summary.PSObject.Properties.Name) | Should -Not -Contain 'TemporaryAccessPass'
             $summary.Request.PasswordMode | Should -Be 'TemporaryAccessPass'
             $summaryRaw | Should -Not -Match 'TAP-VALUE-TEST-1234'
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match 'TAP-VALUE-TEST-1234'
             $logRaw | Should -Match 'Temporary Access Pass created for jdoe@contoso\.com \(lifetime 90 min, one-time use: False\)'
             $summaryText = Get-OnboardRunSummaryText -Result $result
@@ -947,7 +947,7 @@ Describe 'Invoke-OnboardCreate' {
             $failedSummary = (Get-Content -LiteralPath $result.SummaryPath -Raw) | ConvertFrom-Json
             $failedSummary.TemporaryAccessPassIssued | Should -BeFalse
             (Get-Content -LiteralPath $result.SummaryPath -Raw) | Should -Not -Match 'TAP-VALUE-TEST-1234'
-            (Get-Content -LiteralPath $script:LogFile -Raw) | Should -Not -Match 'TAP-VALUE-TEST-1234'
+            (Get-Content -LiteralPath $result.LogFile -Raw) | Should -Not -Match 'TAP-VALUE-TEST-1234'
 
             $script:FailTap = $false
             $script:GraphCalls.Clear()
@@ -1186,7 +1186,7 @@ Describe 'Invoke-OnboardCreate' {
             $stepKeys | Should -Not -Contain 'group:synced-group'
             $stepKeys | Should -Contain 'license:power-bi-pro'
             @($script:GraphCalls | Where-Object { $_.Method -ne 'GET' }).Count | Should -Be 0
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Match 'Unmanaged Group.*is not a configured group and was not copied'
             $logRaw | Should -Match 'Copied access from copy\.source@contoso\.com: 1 group\(s\), 1 license\(s\)'
 
@@ -1261,7 +1261,7 @@ Describe 'Invoke-OnboardCreate' {
             @($script:GraphCalls | Where-Object { $_.Uri -like '*/assignLicense' }).Count | Should -Be 3
             ($script:RetryDelays -join ',') | Should -Be '10,20'
             @($script:GraphCalls | Where-Object { $_.FullUri -notlike 'https://graph.microsoft.com/v1.0/*' }).Count | Should -Be 0
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Match 'retrying in 10 ms \(attempt 2 of 4\)'
             $logRaw | Should -Match 'retrying in 20 ms \(attempt 3 of 4\)'
             @($result.Steps | Where-Object { $_.Status -ne 'Success' }).Count | Should -Be 0
@@ -1290,7 +1290,7 @@ Describe 'Invoke-OnboardCreate' {
             $result.Outcome | Should -Be 'Created'
             @($script:GraphCalls | Where-Object { $_.Uri -like '*/assignLicense' }).Count | Should -Be 2
             ($script:RetryDelays -join ',') | Should -Be '2000'
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Match 'retrying in 2000 ms \(attempt 2 of 3\)'
         }
 
@@ -1400,7 +1400,7 @@ Describe 'Invoke-OnboardCreate' {
             $completedStep.Status | Should -Be 'Success'
             $completedStep.Label | Should -Be 'Completion webhook delivered'
 
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match 'secret-token-abc'
             $logRaw | Should -Not -Match 'hooks\.contoso\.example'
             $logRaw | Should -Match 'Webhook event "onboarding\.completed" delivered'
@@ -1466,7 +1466,7 @@ Describe 'Invoke-OnboardCreate' {
             $failedStep = @($result.Steps | Where-Object { $_.Key -eq 'webhook:requested' })[0]
             $failedStep.Status | Should -Be 'Failed'
             $failedStep.Label | Should -Be 'Approval webhook failed'
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
             $logRaw | Should -Not -Match 'secret-token-block'
             $logRaw | Should -Not -Match 'hooks\.contoso\.example'
             $logRaw | Should -Match '\[webhook url\]'
@@ -1645,7 +1645,7 @@ Describe 'Invoke-OnboardCreate' {
             $resumedText | Should -Match 'RESUME COMPLETE - all previously failed steps finished'
             $resumedText | Should -Match ('Resumed from : ' + [regex]::Escape($originalRunId))
             $resumedText | Should -Match 'Steps retried: manager, licenses, group:all-staff, group:it-team'
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $resumed.LogFile -Raw
             $logRaw | Should -Match 'Resuming run'
             $logRaw | Should -Match 'All previously failed steps completed'
         }
@@ -1821,7 +1821,7 @@ Describe 'Invoke-OnboardCreate' {
             @($script:GraphCalls | Where-Object { $_.Method -eq 'POST' -and $_.Uri -eq '/users' }).Count | Should -Be 1
             $sync.CreatedCount | Should -Be 1
             $batchJson = $batch | ConvertTo-Json -Depth 10
-            $logRaw = Get-Content -LiteralPath $script:LogFile -Raw
+            $logRaw = Get-Content -LiteralPath $batch.Results[0].LogFile -Raw
             $summaryRaw = Get-Content -LiteralPath $batch.Results[0].SummaryPath -Raw
             foreach ($pattern in $secrets) {
                 $batch.ReportText | Should -Not -Match $pattern

@@ -1,12 +1,12 @@
 # Microsoft 365 User Onboarding GUI
 
-![Version](https://img.shields.io/badge/version-1.2.2-0078D4?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.0-0078D4?style=flat-square)
 ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-5391FE?style=flat-square&logo=powershell&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%20(WPF)-0F2942?style=flat-square&logo=windows&logoColor=white)
 ![Posture](https://img.shields.io/badge/posture-Dry--Run%20Default%20%7C%20Least%20Privilege-0E7A0D?style=flat-square)
 ![Microsoft Graph](https://img.shields.io/badge/Microsoft%20Graph-v1.0-0078D4?style=flat-square&logo=microsoft&logoColor=white)
 
-**Version:** `1.2.2` &nbsp;|&nbsp; **Release Date:** `2026-12-29` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
+**Version:** `1.3.0` &nbsp;|&nbsp; **Release Date:** `2026-12-30` &nbsp;|&nbsp; **Platform:** Windows PowerShell 5.1 &amp; PowerShell 7+ (WPF) &nbsp;|&nbsp; **Posture:** Dry-Run by Default / Least-Privilege Write
 
 ---
 
@@ -15,6 +15,8 @@
 Onboarding a new starter should take a minute, follow the same rules every time, and leave a clean audit trail. **Microsoft 365 User Onboarding GUI** (`M365-Onboarding-GUI.ps1`) is a single-file PowerShell + WPF desktop tool that turns an admin-maintained JSON configuration into a guided, validated and auditable new-user provisioning workflow against Microsoft Entra ID and Microsoft 365.
 
 The operator enters the new starter's first and last name, confirms the department and location, optionally picks a manager, reviews the execution plan and clicks **Run dry run** (default) or **Create user**. Everything else - display name, username candidates and UPN, mail nickname, job title, usage location, office, company, postal address, preferred language, default licenses and default groups - is filled in from the configuration and checked live against the tenant before anything is written.
+
+For returning staff (for example interns returning from a summer break whose account was disabled or stripped of access), the **Restore** tab exports a read-only JSON permission snapshot of an existing user and later imports it to restore that user's previous account-enabled state, direct licenses (including disabled plans), direct group memberships and manager. Restore is dry-run by default, requires the exact target UPN for live changes, never removes existing access, and skips dynamic, synced and role-assignable groups with warnings.
 
 ### Business Value & Outcomes
 
@@ -25,9 +27,10 @@ The operator enters the new starter's first and last name, confirms the departme
 - **Tier 1 onboarding features:** CSV bulk onboarding (one row per new starter, processed sequentially), Temporary Access Pass instead of a password, lifecycle and start-date attributes, copy access from a colleague, optional approval ticket and webhook hand-off, exportable plan text, automatic retry with exponential backoff and `Retry-After`, and **Resume failed steps** that re-runs only failed post-create steps. A prominent **GitHub repository** button is available in the header.
 - **Advisory role detection:** On connect the tool inspects direct directory roles, group-based roles, PIM eligible vs active roles, administrative-unit scoped assignments, role-assignable groups and custom roles, then greys out the sections the operator cannot use. Detection is advisory only - Microsoft Graph server-side authorisation remains the source of truth.
 - **No secrets leaked:** Temporary passwords use a cryptographic random generator - memorable word-based passwords by default (for example `Amber-River-Copper-Meadow7`) or classic random four-class passwords when configured. Values are never written to logs, JSON summaries, settings or configuration, and are cleared from the clipboard after 60 seconds, on reset and on exit.
-- **Audit-ready:** Every run writes a timestamped session log named `<username>_onboarding_<dateformat>_<time>.log` (for example `jdoe_onboarding_25122026_0231.log` in en-GB) and, when enabled, a structured JSON summary with the validated request, steps, errors and warnings - without the password. The log folder can be changed from the toolbar and is remembered.
+- **Restore returning users:** Export a permission snapshot for an existing user (read-only) to `<LogDirectory>\<yyyy>\<MM>\<username>_permissions_<culture date>_<HHmm>.json`, validate and preview an imported snapshot, and restore it in dry-run (default) or live mode with the typed UPN confirmation. Restore re-enables the account when the snapshot showed it enabled, assigns missing direct licenses, updates disabled plans when they differ, adds missing direct groups and sets a different manager. It never removes licenses or group memberships, skips dynamic, synced and role-assignable groups with warnings, and continues past individual failures so a partial restore is reported as `RestoredWithWarnings`.
+- **Audit-ready:** Every run writes into a culture-independent year/month folder (`<LogDirectory>\<yyyy>\<MM>`). The session log uses the operator's username; each create, resume or restore run writes a per-user log and JSON summary sharing the base name `<target username>_onboarding_<culture date>_<HHmm>` (for example `jdoe_onboarding_25122026_0231.log` and `.json` in en-GB, `jdoe_onboarding_12252026_0231` in en-US). The JSON summary contains the validated request, steps, errors and warnings - without the password. The log folder can be changed from the footer and is remembered.
 - **Partial-success clarity:** User creation, manager assignment, licence assignment, group membership and verification are reported as distinct steps with the Microsoft Graph error code and a remediation hint when a step fails. The created account is never deleted automatically.
-- **Tested offline:** A Pester 5+ suite exercises configuration validation, username generation and collision handling, password policy, memorable and configured passwords, plan validation, permission profiles and per-operation readiness, role detection, contractor groups, hidden group-assigned licences, tenant-derived license catalogs, URI normalization and retry/backoff, Temporary Access Pass, lifecycle attributes, copy access, resume, webhooks, CSV bulk conversion, Graph error extraction, and complete dry-run and live creation flows against a mocked Microsoft Graph layer.
+- **Tested offline:** A Pester 5+ suite exercises configuration validation, username generation and collision handling, password policy, memorable and configured passwords, plan validation, permission profiles and per-operation readiness, role detection, contractor groups, hidden group-assigned licences, tenant-derived license catalogs, URI normalization and retry/backoff, Temporary Access Pass, lifecycle attributes, copy access, resume, webhooks, CSV bulk conversion, Graph error extraction, complete dry-run and live creation flows, culture-dated year/month artifact naming, permission snapshot export/validation, restore planning, and dry-run and live permission restore against a mocked Microsoft Graph layer.
 
 ### At-a-Glance Capabilities
 
@@ -45,7 +48,9 @@ The operator enters the new starter's first and last name, confirms the departme
 | Memorable word-based passwords (default) or random four-class passwords | Passwords users can actually type, still policy-compliant |
 | Contractor mode and hidden group-assigned licences | Correct group membership and licence selection for contractors |
 | Configurable company logo (jpg, png, gif) | Branded onboarding screen |
-| Regional log file naming and changeable log folder | Easy-to-find audit files named `<username>_onboarding_<dateformat>_<time>.log` |
+| Culture-dated year/month artifact folders and changeable log folder | Easy-to-find audit files under `<yyyy>\<MM>\` named `<username>_onboarding_<culture date>_<HHmm>.log` with matching `.json` summary |
+| Permission snapshot export and restore (Restore tab) | Returning staff regain their previous account state, licenses, groups and manager with a dry-run preview and typed UPN confirmation |
+| Permission snapshot JSON export | Read-only `<username>_permissions_<culture date>_<HHmm>.json` backup for returning interns and seasonal staff |
 | Tenant-derived licence catalog | Works with whatever licences the connected tenant actually has, with no hard-coded catalog to maintain |
 | Temporary Access Pass (TAP) | Passwordless onboarding with a one-time pass shown once and never saved |
 | Lifecycle and start-date attributes | Employee ID, type, hire/leave dates, mobile, other emails and address-list visibility written after creation |
@@ -86,7 +91,7 @@ The operator enters the new starter's first and last name, confirms the departme
 | `onboarding-config.schema.json` | JSON Schema (draft-07) for editor autocomplete and inline validation. The application validates the config itself and does not require the schema file at runtime. |
 | `onboarding-template.csv` | Column template for **Import CSV** bulk onboarding (one row per user; unused columns may be blank). |
 | `tests/` | Pester 5+ test suite (`Common.ps1` loads production functions from the application script via the PowerShell AST; no GUI is shown). |
-| `VERSION` | Authoritative semantic version (`1.2.2`). |
+| `VERSION` | Authoritative semantic version (`1.3.0`). |
 | `CHANGELOG.md` | Release history in Keep a Changelog format. |
 | `.gitignore` | Keeps generated logs, JSON run summaries, exports, local overrides and secrets out of source control. |
 
@@ -94,8 +99,10 @@ Generated at runtime (not in source control):
 
 | Output | Location |
 |--------|----------|
-| Session log | `<LogDirectory>\<username>_onboarding_<dateformat>_<time>.log` (default `<script folder>\Logs`; UK example `jdoe_onboarding_25122026_0231.log`) |
-| JSON run summary | `<LogDirectory>\OnboardingRun_<yyyyMMdd_HHmmss>_<user>_<run>.json` (when `logging.writeJsonSummary` is true) |
+| Session log | `<LogDirectory>\<yyyy>\<MM>\<operator>_onboarding_<culture date>_<HHmm>.log` (default `<script folder>\Logs`; UK example `Logs\2026\12\cmunn_onboarding_30122026_0109.log`) |
+| Per-run log | `<LogDirectory>\<yyyy>\<MM>\<target username>_onboarding_<culture date>_<HHmm>.log` for each create, resume and restore run (UK example `Logs\2026\12\jdoe_onboarding_29122026_0125.log`) |
+| JSON run summary | `<LogDirectory>\<yyyy>\<MM>\<target username>_onboarding_<culture date>_<HHmm>.json` sharing the per-run log base name (when `logging.writeJsonSummary` is true) |
+| Permission snapshot export | `<LogDirectory>\<yyyy>\<MM>\<username>_permissions_<culture date>_<HHmm>.json` (exports are user-selectable, defaulting to this name) |
 | UI preferences | `%APPDATA%\M365Onboarding\settings.json` (configuration path, log folder and optional logo path only) |
 
 ---
@@ -121,14 +128,16 @@ Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
 ## Security Architecture & Controls
 
 - **Configuration is data, not code.** `onboarding.config.json` is parsed with `ConvertFrom-Json` into normalized hashtables and validated. Nothing from the file is ever executed, dot-sourced or passed through the PowerShell parser as script.
-- **Least-privilege scopes computed from config and profile.** Under the default `provisioning` profile, `User.Read`, `User.ReadWrite.All`, `Directory.Read.All` and `LicenseAssignment.ReadWrite.All` are always requested (assignable licences are discovered from the tenant); `GroupMember.ReadWrite.All` is requested only when the group catalog is non-empty, `UserAuthenticationMethod.ReadWrite.All` only when `options.temporaryAccessPass.enabled` is true, and `User-LifeCycleInfo.ReadWrite.All` only when `options.lifecycle.enabled` is true. Under `readonly`, only `User.Read`, `User.Read.All`, `Group.Read.All` and `Organization.Read.All` are requested and every write operation is blocked. If the config later adds groups or toggles TAP/lifecycle, the tool warns that a Disconnect/Connect is required to request the new scopes.
+- **Least-privilege scopes computed from config and profile.** Under the default `provisioning` profile, `User.Read`, `User.ReadWrite.All`, `Directory.Read.All` and `LicenseAssignment.ReadWrite.All` are always requested (assignable licences are discovered from the tenant); `GroupMember.ReadWrite.All` is requested only when the group catalog is non-empty, `UserAuthenticationMethod.ReadWrite.All` only when `options.temporaryAccessPass.enabled` is true, and `User-LifeCycleInfo.ReadWrite.All` only when `options.lifecycle.enabled` is true. Under `readonly`, only `User.Read`, `User.Read.All`, `Group.Read.All` and `Organization.Read.All` are requested and every write operation is blocked. If the config later adds groups or toggles TAP/lifecycle, the tool warns that a Disconnect/Connect is required to request the new scopes. Permission restore validates the session against the computed scopes and also requires `GroupMember.ReadWrite.All` when the imported snapshot contains restorable direct groups, even if the configuration lists no groups; a missing scope is blocked before any Graph call with guidance to add groups under `groups` in `onboarding.config.json` and reconnect.
+- **Permission snapshots are validated data.** Imported snapshot JSON is limited to 5 MB, must be a single JSON object with a valid user identity (`userPrincipalName` or `mailNickname`), and is strictly validated for license, group and manager shapes, safe identifiers, duplicate licenses and malformed arrays before any tenant lookup. The snapshot is never executed and its contents are only used to build the restore plan. Imported snapshots are previewed before running, and dry run is the default.
+- **Restore never removes access.** The restore plan can only enable a disabled account (when the snapshot shows it enabled), assign missing direct licenses, update disabled plans when they differ, add missing direct groups and set a different manager. It never removes licenses or group memberships, warns when the snapshot has no manager, and warns and skips dynamic, on-premises-synced and role-assignable groups. Each group is re-checked live before membership is added, item failures do not stop later steps, and the final outcome is `Restored`, `RestoredWithWarnings`, `DryRun` or `Failed`.
 - **Per-operation readiness.** Each workflow operation (create user, assign manager, assign licence, add group membership, create Temporary Access Pass, write lifecycle attributes, verify account) is mapped to the delegated scopes it needs. The GUI shows whether each operation is allowed, which scope or profile blocks it and how to remediate, and the plan adds blocking errors only for operations the plan actually uses.
 - **Tenant-derived licences.** The licence list is built from the tenant's `subscribedSkus` after connect. Only enabled subscriptions with a SKU id that apply to users (or have no `AppliesTo` restriction) are assignable; config entries that are missing, disabled or not user-applicable are shown disabled with the reason.
 - **Secrets in new features.** Temporary Access Pass values are returned only on the run result object, shown once in the result dialog, and excluded from logs, JSON summaries and webhook payloads. Webhook URLs are never logged. Copy access only reads the colleague's memberships and licences and skips hidden, excluded, dynamic, role-assignable and on-premises-synced groups with warnings.
 - **Resilient Microsoft Graph calls.** Every Graph request goes through `Invoke-OnboardGraphRequest`, which normalizes the URI to an absolute versioned URL (`https://graph.microsoft.com/v1.0/...` or `/beta/...`) and retries transient failures (HTTP 408, 425, 429, 5xx and throttling/transient error codes) with exponential backoff, honouring `Retry-After` and the `options.retry` limits.
 - **Role detection is advisory.** On connect the tool reads active directory roles (direct and PIM-activated), PIM-eligible roles, group-based and role-assignable group assignments, administrative-unit scoped assignments and custom administrative roles. Sections the operator cannot manage according to the detected roles are greyed out with an explanation; detection never grants access and Microsoft Graph still enforces authorisation server-side. If role information cannot be read, all sections stay enabled and the result is marked inconclusive.
-- **Dry run by default.** `safety.dryRunDefault` controls the initial state of the dry-run checkbox and the worker enforces the request's `DryRun` flag. A dry run performs validation and a read-only collision check (`GET /users`) and makes no Graph writes.
-- **Explicit confirmation for live writes.** Live creation opens a confirmation dialog showing the plan. When `safety.requireTypedConfirmation` is true, the operator must type the exact UPN (case-sensitive) before the request is sent.
+- **Dry run by default.** `safety.dryRunDefault` controls the initial state of the dry-run checkbox and the worker enforces the request's `DryRun` flag. A dry run performs validation and a read-only collision check (`GET /users`) and makes no Graph writes. The Restore tab's dry-run checkbox is checked by default and a restore dry run only reads the target user's current state; it returns `DryRun` with a warning that no changes were made.
+- **Explicit confirmation for live writes.** Live creation opens a confirmation dialog showing the plan; live restore opens a confirmation dialog describing the changes. When `safety.requireTypedConfirmation` is true, the operator must type the exact UPN (case-sensitive) before the request is sent; the worker also requires the typed target UPN for live restore.
 - **Defense in depth in the worker.** Before creating anything, the worker re-validates the request against the loaded configuration and tenant cache: Graph connection, tenant inventory, required scopes, domain allow-list and verified domains, name and job title lengths, department/location IDs and their derived values (never trusting client-supplied text for office, company or language), reserved names, password policy, license/group keys, seat availability, dynamic/group resolution state, manager presence when required, session cap, typed confirmation, and a fresh exact UPN/mailNickname collision query.
 - **No automatic cleanup.** If a step fails after the user was created (manager, license, group membership or verification), the run is reported as `CreatedWithWarnings` with distinct step labels (`User created successfully`, `Manager assignment failed`, `License assignment failed`, `Group membership failed`, `Verification failed`), the Microsoft Graph error code and a remediation hint, and the account is **never deleted automatically**.
 - **Contractor mode.** When the operator ticks **Contractor**, groups listed in `options.contractor.excludeGroupKeys` (for example `all-staff`) are removed from the selection and groups in `options.contractor.extraGroupKeys` are added; department defaults are re-applied with the contractor rules. `options.hideGroupAssignedLicenses` hides licences that are already assigned through group membership so only direct assignments are shown and requested.
@@ -161,11 +170,11 @@ Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
 | `User.ReadWrite.All` | Always | Create the user, set profile fields and manager, verify the account, and check for existing identities. |
 | `Directory.Read.All` | Always | Read verified domains, organization details, subscribed SKUs, configured groups and directory role assignments. |
 | `LicenseAssignment.ReadWrite.All` | Always (provisioning) | Assign tenant-derived licence bundles (and copy licences) to the new user. |
-| `GroupMember.ReadWrite.All` | Only when `groups` is non-empty | Add the new user to the configured security/Microsoft 365 groups. |
+| `GroupMember.ReadWrite.All` | When `groups` is non-empty; permission restore also requires it when the imported snapshot contains restorable direct groups | Add the new user to the configured security/Microsoft 365 groups; add missing direct group memberships during restore. |
 | `UserAuthenticationMethod.ReadWrite.All` | Only when `options.temporaryAccessPass.enabled` is true (default) | Create a Temporary Access Pass for the new user. |
 | `User-LifeCycleInfo.ReadWrite.All` | Only when `options.lifecycle.enabled` is true (default) | Write employee lifecycle and start-date attributes (employee ID/type, hire/leave dates, etc.). |
 
-> **Note:** `GroupMember.ReadWrite.All` is the exact delegated scope name requested by the tool for adding group members.
+> **Note:** `GroupMember.ReadWrite.All` is the exact delegated scope name requested by the tool for adding group members. Permission export is read-only and does not require write scopes; permission restore requires the `provisioning` profile (the `readonly` profile blocks it before any Graph call).
 
 ### Per-Operation Permission Readiness
 
@@ -272,6 +281,23 @@ The main options are all visible on one compact three-column screen (1520x1000 d
 9. **CSV bulk onboarding** - **Import CSV** loads `onboarding-template.csv`-shaped rows (required columns `FirstName` and `LastName`; other columns fall back to configuration defaults). **Run CSV** processes rows sequentially through the same validation, username generation, confirmation and worker pipeline in dry-run or live mode, showing a per-row results dialog and stopping at the session creation limit.
 10. **Activity log** - collapsed by default. Use **Show log** / **Hide log** to expand the live color-coded log panel. The full audit trail is always in the log file.
 11. **Footer** - **Dry run (no changes to the tenant)**, **Start next user**, **Change log folder**, **Open logs**, and **Create user** / **Run dry run** (becomes **User created** after a live creation until reset).
+
+### Restore Tab (returning users and seasonal staff)
+
+The **Restore** tab is placed between **New User** and **Configuration** and works in two phases:
+
+1. **Export or import a permissions snapshot** - enter the existing user's UPN and select **Export snapshot** to read (read-only) the user's direct licenses with disabled plans, direct group memberships with dynamic/synced/role-assignable flags, and manager, then save them as `<username>_permissions_<culture date>_<HHmm>.json` under the current year/month log folder (the save dialog can change the location/name). **Import snapshot JSON** loads a previously exported file, validates it (5 MB limit, single JSON object, valid user identity, safe identifiers, no duplicate licenses, strict arrays and manager object) and fills the target UPN from the snapshot when it has one. **Clear** resets the tab and checks dry run again.
+2. **Snapshot preview** - a read-only preview of the snapshot: tool/version, export time, user and account-enabled state, direct licenses with disabled plans, direct groups with safety flags and the manager, plus any restore warnings such as unsafe groups.
+3. **Restore options** - **Dry run (preview the restore only - no changes to the tenant)** is checked by default. The button reads **Restore dry run** in dry-run mode and **Restore access** in live mode. Live restore opens a confirmation dialog and, when `safety.requireTypedConfirmation` is true, requires the exact target UPN (case-sensitive). The worker re-validates the snapshot, target UPN, configuration, Graph connection, tenant inventory, permission profile, required scopes and confirmation before any read or write.
+
+What a restore changes (only before the live run):
+
+- **Account enabled** - re-enables the account when the snapshot shows it enabled and the live account is disabled. A snapshot that shows a disabled account leaves `accountEnabled` unchanged and records a warning.
+- **Licenses** - assigns direct licenses from the snapshot (with their disabled plans) when the license is missing. Licenses already assigned are updated only when the normalized set of disabled plans differs; identical licenses are left alone. Licenses that are missing from the tenant catalog, not assignable, have no SKU id or have no free seats are skipped with warnings.
+- **Groups** - adds direct group memberships that are missing, after re-checking each group live. Existing memberships not in the snapshot are never removed. Dynamic, on-premises-synced and role-assignable (privileged) groups are skipped with warnings; groups flagged as unsafe in the snapshot are warned about before any write.
+- **Manager** - sets the snapshot manager when it differs from the current manager. A snapshot without a manager leaves the current manager unchanged and records a warning.
+
+The run result dialog shows the outcome (`Restored`, `RestoredWithWarnings`, `DryRun` or `Failed`), steps, warnings and errors, and links the per-user log and JSON summary. Item failures do not stop later steps; if every live action fails the outcome is `Failed`, while any success plus a failure or warning gives `RestoredWithWarnings`. The restore run writes its own log and JSON summary in the year/month folder using the target username scheme (for example `jdoe_onboarding_29122026_0125.log` and `.json`).
 
 ### Configuration and Help Tabs
 
@@ -389,7 +415,7 @@ Array with at least one department object:
 | `safety` | `dryRunDefault` | `true` | Dry-run checkbox starts enabled. |
 | | `requireTypedConfirmation` | `true` | Live creation requires the exact UPN typed in the confirmation dialog. |
 | | `maxCreatesPerSession` | `20` | Integer `0-1000`. Live creations allowed per tool session; `0` means no session limit. Enforced in UI plan and worker. |
-| `logging` | `writeJsonSummary` | `true` | Write `OnboardingRun_*.json` for every dry run and live attempt (including failures and partial successes). |
+| `logging` | `writeJsonSummary` | `true` | Write `<ArtifactBasePath>.json` (same year/month folder and culture-dated base name as the per-run log) for every create, resume and restore attempt, including dry runs, failures and partial successes. |
 
 ### `options`
 
@@ -513,6 +539,10 @@ For both styles:
 | Temporary Access Pass | When TAP is selected the user is created without a password; the pass value is shown once in the result and never logged, summarised, saved or sent to a webhook. |
 | Resume failed steps | Re-runs only the failed post-create steps of the last created user; it never creates another account or password. A new Temporary Access Pass is issued only when the TAP step itself failed, and its value is shown once. |
 | CSV bulk onboarding | Live runs require a confirmation dialog; each row goes through the same username check, validation, typed-confirmation (handled by the batch worker for the generated UPN) and session creation limit. |
+| Restore dry run default | The Restore tab's dry-run checkbox is checked by default; dry-run restore performs read-only lookups and returns `DryRun` with a warning that no changes were made. |
+| Restore live confirmation | Live restore opens a confirmation dialog; when enabled, the exact target UPN must be typed (case-sensitive). The worker blocks a live restore with a missing or wrong confirmation before any Graph call. |
+| Restore profile and scopes | Restore requires the `provisioning` profile; the `readonly` profile, a disconnected session, unloaded tenant inventory or a missing required scope (including `GroupMember.ReadWrite.All` for snapshot groups) blocks before any Graph call. |
+| Restore safety | Restore never deletes licenses or memberships; it skips dynamic, synced and role-assignable groups, re-checks groups live and records each skipped item as a warning. |
 | Approval webhook | The `onboarding.requested` pre-flight can block creation (`blockOnFailure`). Webhook URLs are never logged and payloads exclude passwords and TAP values. |
 | Closing the window | Blocked while an operation or search is running. |
 
@@ -520,33 +550,53 @@ For both styles:
 
 ## Outputs, Logging and Privacy
 
-### Session Log
+### Log Folder Layout and File Naming (v1.3.0)
 
-`<LogDirectory>\<username>_onboarding_<dateformat>_<time>.log` starts with a header containing tool name/version, start time, operator/session details and the log path. The username is the sanitised operator account name (falling back to `user`), `<dateformat>` is the current culture's short date with separators removed and `<time>` is `HHmm` in 24-hour form. Examples:
+All logs, JSON run summaries and default permission snapshot exports are saved under a culture-independent year and numeric month folder:
 
-- en-GB, operator `jdoe`, 25 December 2026 02:31: `jdoe_onboarding_25122026_0231.log`
-- en-US, operator `jdoe`, 25 December 2026 02:31: `jdoe_onboarding_12252026_0231.log`
+```text
+<LogDirectory>\<yyyy>\<MM>\
+```
 
-If a file with that name already exists in the folder, `_2`, `_3`, ... is appended before `.log`. Lines are pipe-delimited with local time, severity, category and message, for example:
+File names follow the local Windows culture's short date pattern with separators removed (so en-GB and es-ES produce day-month-year digits, en-US produces month-day-year digits and en-CA produces year-month-day digits) and a 24-hour `HHmm` time:
+
+- Starter log / session log: `<operator>_onboarding_<culture date>_<HHmm>.log` in `<LogDirectory>\<yyyy>\<MM>\` (written as soon as the tool starts, with a header containing tool name/version, start time, operator/session details and the log path).
+- Per-user run log: every create, resume and restore run switches to its own `<target username>_onboarding_<culture date>_<HHmm>.log` in `<LogDirectory>\<yyyy>\<MM>\`, using the target user's username scheme (`jdoe`, `john.doe`, `doej`, ...). The operator-named session log keeps the startup/session events.
+- JSON run summary: the same base name as the per-run log with `.json` (for example `jdoe_onboarding_29122026_0125.log` and `jdoe_onboarding_29122026_0125.json`).
+- Permission snapshot export: `<target username>_permissions_<culture date>_<HHmm>.json` in `<LogDirectory>\<yyyy>\<MM>\` (the save dialog can choose another location or name).
+
+Examples for 25 December 2026 02:31:
+
+| Culture | Digits | Run log | Run summary |
+|---------|--------|---------|-------------|
+| en-GB | `25122026` | `jdoe_onboarding_25122026_0231.log` | `jdoe_onboarding_25122026_0231.json` |
+| en-US | `12252026` | `jdoe_onboarding_12252026_0231.log` | `jdoe_onboarding_12252026_0231.json` |
+| es-ES | `25122026` | `jdoe_onboarding_25122026_0231.log` | `jdoe_onboarding_25122026_0231.json` |
+| en-CA | `20261225` | `jdoe_onboarding_20261225_0231.log` | `jdoe_onboarding_20261225_0231.json` |
+
+Username tokens keep letters, digits, dots, hyphens and underscores (trimmed of leading/trailing `.`, `-`, `_`, capped at 64 characters, falling back to `user`) so schemes such as `john.doe`, `doej` and `jdoe` are preserved. When either the `.log` or the `.json` with that base name already exists, `_2`, `_3`, ... is appended before both extensions so a run's log and summary always share one base name (`ArtifactBasePath` in the run result).
+
+Log lines are pipe-delimited with local time, severity, category and message, for example:
 
 ```text
 2026-12-25 09:15:04.123 [INFO  ] [Onboarding] Starting DryRun for John Doe <jdoe@contoso.com> (run 0f3c...).
 ```
 
-**Change log folder** in the footer lets the operator pick another folder; the choice is remembered in settings and a fresh timestamped log file is started in the new folder immediately (earlier lines remain in the previous file). **Open logs** opens the current log folder in Explorer. The `-LogDirectory` parameter overrides both for that session.
+**Change log folder** in the footer lets the operator pick another folder; the choice is remembered in settings and a fresh culture-dated year/month log is started in the new folder immediately (earlier lines remain in the previous file). **Open logs** opens the current log folder in Explorer. The `-LogDirectory` parameter overrides both for that session.
 
-Typical events: session start/stop, module availability, configuration load/warnings, required scopes, Graph connect/disconnect, permissions and directory roles, tenant inventory counts, username checks and collisions, plan validation, each creation step, license/group results, verification, summary path, and exit confirmation.
+Typical events: session start/stop, module availability, configuration load/warnings, required scopes, Graph connect/disconnect, permissions and directory roles, tenant inventory counts, username checks and collisions, plan validation, each creation step, license/group results, verification, restore plan and steps, summary path, and exit confirmation.
 
 ### JSON Run Summary
 
-When `logging.writeJsonSummary` is true, each run writes `OnboardingRun_<timestamp>_<localpart>_<runid>.json` with:
+When `logging.writeJsonSummary` is true, each run writes `<ArtifactBasePath>.json` beside the per-run log with:
 
-- `Tool`, `ToolVersion`, `RunId`, `StartedAt`, `CompletedAt`
-- `Outcome` (`DryRun`, `Created`, `CreatedWithWarnings`, `Failed`) and `Mode` (`DryRun`, `Live` or `Resume`)
+- `Tool`, `ToolVersion`, `RunId`, `StartedAt`, `CompletedAt`, `ArtifactBasePath`
+- `Outcome` (`DryRun`, `Created`, `CreatedWithWarnings`, `Restored`, `RestoredWithWarnings`, `Failed`) and `Mode` (`DryRun`, `Live` or `Resume`)
 - `Operator` and `TenantId`
-- `Request` - the validated request including resolved name, UPN, mail nickname, job title, department, usage location, office, company, address, preferred language, selected licenses (key, display name, SKU part number, SKU id, disabled plans) and groups (key, object ID, display name) after contractor, copy-access and hidden-license resolution, `Contractor` (whether contractor rules were applied), account flags, `PasswordMode` (`Generated`, `Custom` or `TemporaryAccessPass`), `TicketReference`, `CopyAccessFromUpn`, `UseTemporaryAccessPass`/TAP lifetime/one-time settings, and lifecycle attributes (`EmployeeId`, `EmployeeType`, `EmployeeHireDate`, `EmployeeLeaveDateTime`, `MobilePhone`, `OtherMails`, `ShowInAddressList`). It never contains `Password` or `CustomPassword`.
-- `CreatedUser` (ID, UPN, display name when created), `TemporaryAccessPassIssued` (boolean only - never the value), `Steps` (key, title, status, message, duration, and for failures `Label`, `ErrorCode` and `Remediation`), `Errors`, `Warnings`, `LogFile`.
-- Resume runs add `ResumedFromRunId` and `ResumedStepKeys`.
+- `Request` - for create/resume runs: the validated request including resolved name, UPN, mail nickname, job title, department, usage location, office, company, address, preferred language, selected licenses (key, display name, SKU part number, SKU id, disabled plans) and groups (key, object ID, display name) after contractor, copy-access and hidden-license resolution, `Contractor` (whether contractor rules were applied), account flags, `PasswordMode` (`Generated`, `Custom` or `TemporaryAccessPass`), `TicketReference`, `CopyAccessFromUpn`, `UseTemporaryAccessPass`/TAP lifetime/one-time settings, and lifecycle attributes (`EmployeeId`, `EmployeeType`, `EmployeeHireDate`, `EmployeeLeaveDateTime`, `MobilePhone`, `OtherMails`, `ShowInAddressList`). It never contains `Password` or `CustomPassword`. For restore runs: `Action` (`RestorePermissions`), `TargetUserPrincipalName`, `TargetDisplayName`, snapshot metadata (`SnapshotUserPrincipalName`, `SnapshotMailNickname`, `SnapshotExportedAt`, `SnapshotTool`, `SnapshotToolVersion`) and the snapshot licenses, groups and manager.
+- `CreatedUser` (ID, UPN, display name when created) for create/resume runs; `TargetUser` (ID, display name, UPN, mail nickname, account-enabled state when resolved) for restore runs; `TemporaryAccessPassIssued` (boolean only - never the value), `Steps` (key, title, status, message, duration, and for failures `Label`, `ErrorCode` and `Remediation`), `Errors`, `Warnings`, `LogFile`, `SummaryPath`.
+- Resume runs add `ResumedFromRunId` and `ResumedStepKeys`. CSV batch row results also carry `LogFile` and `ArtifactBasePath` (null for skipped or failed rows that never started a run).
+- Restore summaries never contain secrets; the imported snapshot's raw JSON is not copied into the summary, only the validated metadata and planned items.
 
 ### Partial Success and Error Reporting
 
@@ -556,8 +606,9 @@ When `logging.writeJsonSummary` is true, each run writes `OnboardingRun_<timesta
 
 ### Privacy Notes
 
-- Logs and summaries contain operator UPN, tenant ID, new user details, requested access and Graph run IDs - treat the `Logs` folder as internal/confidential data and exclude it from source control (the `.gitignore` pattern `*_onboarding_*.log` covers the new log names).
-- Passwords and Temporary Access Pass values are never written to disk by the tool. The TAP value exists only on the in-memory result object and in the result dialog text.
+- Logs and summaries contain operator UPN, tenant ID, new user details, requested access, restored access and Graph run IDs - treat the `Logs` folder as internal/confidential data and exclude it from source control (`.gitignore` ignores `Logs/`, `*_onboarding_*.log`, `*_onboarding_*.json`, `*_permissions_*.json`, `*.log`, residual `OnboardingRun_*.json` and `M365Onboarding_*.log`).
+- Permission snapshots contain tenant data and PII (user identity, licenses, group names and manager). Store them in a protected location and exclude them from source control; the default log folder layout keeps them under `Logs\<yyyy>\<MM>` and `.gitignore` ignores `*_permissions_*.json`. The tool never executes snapshot content.
+- Passwords and Temporary Access Pass values are never written to disk by the tool. The TAP value exists only on the in-memory result object and in the result dialog text. Restore never requests, creates or reveals passwords or TAP values.
 - Webhook URLs are never logged. Webhook payloads include user/request metadata and optionally the plan text, never passwords or TAP values.
 - The settings file contains only `Version`, `ConfigPath`, `LogDirectory`, `LogoPath` (optional) and `UpdatedUtc`.
 
@@ -574,8 +625,9 @@ The `tests/` folder contains a Pester 5+ suite. Each test file dot-sources `test
 | `tests/Password.Tests.ps1` | Generator length handling, all four classes, ambiguous character exclusion, uniqueness, minimum floor and 64-character cap, default policy compliance, policy length/class validation including custom minimums, and v1.1 `New-OnboardMemorablePassword` (4 dash-separated words plus digit, comma/dot separators, word counts 3-8, length padding and 256 cap, invalid input clamping, policy compliance, uniqueness, allowed characters) plus `New-OnboardConfiguredPassword` (memorable default, configured word count/separator/length, random style, null config fallback). |
 | `tests/Plan.Tests.ps1` | Ready dry-run and live plans, plan text rendering, usage-location/language/company derivation, manager step, custom password, missing config, and every blocking/warning category (connection, inventory, scopes, username freshness/failure, domains, department/location/job title, seats, unknown license/group, dynamic/unresolved groups, manager state, password rules, session cap, names) plus warning-only cases. |
 | `tests/Create.Tests.ps1` | Worker dry run (no Graph writes, resolved request, JSON summary, no password in outputs), config-derived fields overriding client text, collision before execution, department/location/job title/usage/domain/UPN/reserved-name/password/license/group/seat/connection/scope validation, summary toggle, live creation (full Graph payload, post-create success, create failure, typed UPN confirmation cases, session cap, confirmation disabled, custom password mode - with no password in logs, results or summaries), v1.1 partial failures with distinct labels and Graph error code/remediation (manager, group membership, verification, license denial), readonly worker block before any Graph call, contractor group substitution in request/summary/steps, and hidden group-assigned license filtering with warnings. |
-| `tests/Features.Tests.ps1` | v1.1 features: `Get-OnboardLogPath` (en-GB `jdoe_onboarding_25122026_0231.log`, en-US digits, `_2`/`_3` collisions, username sanitisation and fallback), permission profiles and scopes, per-operation scope map and readiness (disconnected, all scopes, missing scope, readonly, plan blocking errors), advisory role detection (inconclusive, readonly, Global/User/License/Groups Administrator, PIM-eligible vs active, custom roles, administrative-unit and role-assignable group notes), contractor group resolution and plan warnings, group-assigned SKU collection and hidden-license filtering in plan, logo extension and path resolution, settings persistence (non-sensitive keys only, preserved logo path, missing/corrupt files), Graph error extraction/remediation without secrets, and partial-success result text. |
+| `tests/Features.Tests.ps1` | v1.1 features: `Get-OnboardLogPath` and `Get-OnboardRunArtifactBasePath` year/month folders with culture-dated names (en-GB `jdoe_onboarding_25122026_0231.log`, en-US/es-ES/en-CA digits, dot and reverse username schemes, `.json` extension, `_2`/`_3` collisions on log or JSON, username sanitisation and fallback, pure no-folder-creation), `Get-OnboardPermissionSnapshotFileName`, permission profiles and scopes, per-operation scope map and readiness (disconnected, all scopes, missing scope, readonly, plan blocking errors), advisory role detection (inconclusive, readonly, Global/User/License/Groups Administrator, PIM-eligible vs active, custom roles, administrative-unit and role-assignable group notes), contractor group resolution and plan warnings, group-assigned SKU collection and hidden-license filtering in plan, logo extension and path resolution, settings persistence (non-sensitive keys only, preserved logo path, missing/corrupt files), Graph error extraction/remediation without secrets, and partial-success result text. |
 | `tests/V12Features.Tests.ps1` | v1.2 features and fixes: tenant-derived license catalog and assignability rules (aggregation, disabled/non-user/id-less/missing SKUs, key collisions, missing inventory), department license defaults, new `options` validation and schema/VERSION/template checks, `Resolve-OnboardGraphUri`, retry advice and `Invoke-OnboardGraphRequest` backoff/Retry-After/max-attempts behaviour, plan and result text for TAP/lifecycle/copy access/ticket/resume, CSV list splitting and row conversion, and connection regression coverage for the `/domains` query and verified-domain loading. |
+| `tests/Restore.Tests.ps1` | v1.3 restore features: culture-dated artifact naming (`Get-OnboardCultureDateDigits`, `Get-OnboardFileToken`, `Get-OnboardArtifactFolder`, `Get-OnboardRunArtifactBasePath`, `Get-OnboardLogPath`, `Get-OnboardPermissionSnapshotFileName`, `Switch-OnboardRunLog`), strict snapshot parsing (`ConvertFrom-OnboardRestoreSnapshot`: valid round trip, alternate flag names, defaults, duplicate group skipping, empty/whitespace/malformed/single-element-array/oversized JSON rejection, root/User/Licenses/Groups/Manager validation errors, duplicate license rejection), `Get-OnboardRestorePlan` (enable, snapshot-disabled warning, assign/update/no-change licenses, missing/non-assignable/no-SKU-id/no-seat warnings, existing/dynamic/synced/role-assignable groups, manager none/same/different, action ordering), `Get-OnboardUserPermissionSnapshot` with a fake Graph (read-only calls, license deduplication, disabled plans, group safety flags, per-group fallback, manager missing/failure), `Invoke-OnboardUserRestore` with a fake Graph (dry run with no writes and `DryRun`, live full restore payloads and `Restored`, disabled-plan update, warning/skip cases and `RestoredWithWarnings`, partial failure continues, all-fail `Failed`, typed confirmation wrong/missing/disabled, readonly profile, missing scope, no-groups config requiring `GroupMember.ReadWrite.All`, disconnected/unloaded tenant, invalid snapshot, unknown user, artifact naming for `jdoe`/`john.doe`/`doej`, summary fields and secret-free output) and restore snapshot/summary text rendering. |
 
 Run with PowerShell 7 and Pester 5 or later:
 
@@ -585,6 +637,15 @@ Invoke-Pester -Path .\tests -Output Detailed
 ```
 
 > Windows PowerShell 5.1 ships with Pester 3.4, which cannot run this Pester 5+ suite. Use PowerShell 7 (`pwsh`) for tests. The application itself supports both Windows PowerShell 5.1 and PowerShell 7+.
+
+### Verification Performed for 1.3.0
+
+- PowerShell parser: 0 syntax errors on both PowerShell 7.7.1 and Windows PowerShell 5.1; `M365-Onboarding-GUI.ps1` and all deliverables are ASCII-only.
+- Pester 6.3.0 on PowerShell 7: **299 passed, 0 failed** across all 8 test files, including the new `tests/Restore.Tests.ps1` (49 tests) covering artifact naming, snapshot validation, restore planning, read-only snapshot export, dry-run and live restore against an in-memory Graph fake, and restore summary text.
+- `-CheckConfig` and `-ValidateOnly` pass under both `pwsh` and `powershell.exe` (XAML loads, all named controls bind including the Restore tab, worker runspace injects all functions, sample configuration validates, no logs or folders are created).
+- GUI smoke test under both `pwsh -STA` and `powershell.exe -STA`: window opens, restores the expected tabs and closes cleanly; no stderr output.
+- PSScriptAnalyzer: no errors (remaining style warnings are the same intentional categories as previous releases).
+- Live tenant flows: permission export and restore are verified with mocked Microsoft Graph responses in the test suite, not against a live tenant in this validation. Before using restore on real leavers or interns, run a dry run against a test user, confirm the preview lists the expected licenses/groups/manager, then perform a live restore on a non-production account and check the generated year/month log and JSON summary.
 
 ### Verification Performed for 1.2.2
 
@@ -629,7 +690,15 @@ Invoke-Pester -Path .\tests -Output Detailed
 | Contractor tick does not remove All Staff | Check `options.contractor.enabled` is `true`, `all-staff` is listed in `excludeGroupKeys`, and the selected department's groups included it. The worker re-applies the same rules server-side before creating the user. |
 | Logo not shown | Only `.jpg`, `.jpeg`, `.png` and `.gif` are accepted. A relative `organization.logoPath` is resolved against the configuration file folder. A logo chosen with **Choose...** is remembered and overrides the config value; use **Clear** to remove it. |
 | Password is not memorable | Check `password.style` is `memorable` in the configuration and the **Password style** selector shows `Memorable`. Changing the selector regenerates the password. |
-| Wrong log file name or folder | Names use the current Windows culture's short date: `<username>_onboarding_<dateformat>_<time>.log`. Use **Change log folder** to pick the folder (remembered in settings), or pass `-LogDirectory` to override for one session. |
+| Wrong log file name or folder | Names use the current Windows culture's short date (separators removed) and `HHmm` time under `<log folder>\<yyyy>\<MM>`: `<username>_onboarding_<culture date>_<HHmm>.log` and matching `.json`. Use **Change log folder** to pick the folder (remembered in settings), or pass `-LogDirectory` to override for one session. The session log uses the operator username; per-run logs and summaries use the target username. |
+| Restore export says the user was not found | The export is read-only and resolves the exact UPN (`GET /users/{upn}`). Check the UPN, that you are connected to the right tenant, and that the operator has at least `User.Read.All`/`Directory.Read.All` (provisioning profile) to read the user. |
+| Snapshot import rejected | The file must be a single JSON object under 5 MB with a `User` object carrying a valid `userPrincipalName` or `mailNickname`, `Licenses`/`Groups` arrays of objects (safe ids, licenses with `skuId` or `skuPartNumber`, no duplicate licenses) and `Manager` as an object or `null`. Use a snapshot exported by this tool or fix the reported field. |
+| Restore blocked by missing `GroupMember.ReadWrite.All` | The snapshot contains direct groups (or the config has groups) but the current Graph session did not request that scope. Add your groups under `groups` in `onboarding.config.json` if needed, select **Disconnect** then **Connect** again to consent to the new scope, and reload the config. |
+| Restore skipped a group | Dynamic-membership, on-premises-synced and role-assignable (privileged) groups are skipped by design and reported as warnings. Add synced memberships on-premises and manage dynamic/privileged groups manually through the appropriate admin workflow. |
+| Restore left the account disabled | Restore only re-enables an account when the snapshot shows `accountEnabled: true`. A snapshot exported while the account was already disabled leaves it disabled and records a warning; enable the account manually or re-export a snapshot from an enabled account. |
+| Restore skipped a license | The license is missing from the tenant catalog, not assignable (disabled/suspended or not applicable to users), has no SKU id or has no free seats. Review the warning, buy/free seats or remove the license from the snapshot, then rerun. |
+| Restore outcome is `RestoredWithWarnings` | At least one step failed or an item was skipped/warned (for example a dynamic group or missing seat). Successful steps were still applied; review the warnings/errors in the result dialog, log and JSON summary, fix the cause and rerun the restore - already-restored items are left alone. |
+| Restore blocked by `readonly` profile | Set `options.permissionProfile` to `"provisioning"` in `onboarding.config.json`, reload the configuration, then Disconnect and Connect again. |
 
 ---
 
@@ -645,6 +714,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 | Version | Date | Summary |
 |---------|------|---------|
+| `1.3.0` | `2026-12-30` | Restore tab: export/import a read-only JSON permission snapshot and restore a returning user's account-enabled state, direct licenses with disabled plans, direct group memberships and manager (dry-run default, typed UPN confirmation, never removes access, skips dynamic/synced/role-assignable groups), plus culture-dated year/month artifact folders and `<username>_onboarding_<culture date>_<HHmm>` log/JSON naming using the target username scheme. |
 | `1.2.2` | `2026-12-29` | Fixed tenant license inventory loading: the `/subscribedSkus` query no longer requests the invalid `enabled` property (seat counts come from `prepaidUnits.enabled`), restoring tenant-derived assignable licenses and post-connect department license defaults; plan validation now explains why licenses are unavailable. |
 | `1.2.1` | `2026-12-29` | Fixed tenant domain loading: the `/domains` query no longer requests invalid `name`/`status` OData properties and reads domain names from `id`; after connecting, the current department's assignable default licenses are selected automatically once tenant seat data is available. |
 | `1.2.0` | `2026-12-28` | Tenant-derived license catalog (no hard-coded licenses), prominent GitHub repository button, Temporary Access Pass, lifecycle/start-date attributes, copy access from a colleague, CSV bulk onboarding, retry with exponential backoff and resume failed steps, approval ticket and optional webhook hand-off, plan export, and the `/v1.0` Graph URI normalization fix. |

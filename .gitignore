@@ -2,6 +2,8 @@
 Logs/
 Reports/
 OnboardingRun_*.json
+*_onboarding_*.json
+*_permissions_*.json
 M365Onboarding_*.log
 *_onboarding_*.log
 *.log
