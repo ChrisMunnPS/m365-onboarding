@@ -95,7 +95,7 @@
     pwsh -STA -File .\M365-Onboarding-GUI.ps1 -ValidateOnly
 
 .NOTES
-    Version : 1.4.0
+    Version : 1.5.0
     Requires: Windows PowerShell 5.1+ or PowerShell 7+ (Windows, STA thread)
     Modules : Microsoft.Graph.Authentication (2.x)
     Project : https://github.com/ChrisMunnPS/m365-onboarding
@@ -141,8 +141,8 @@ param(
 # Constants and non-sensitive settings persistence
 # ---------------------------------------------------------------------------------------------------
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.4.0'
-$script:ReleaseDate = '2026-12-30'
+$script:ToolVersion = '1.5.0'
+$script:ReleaseDate = '2026-12-31'
 $script:ProjectUrl = 'https://github.com/ChrisMunnPS/m365-onboarding'
 $script:TemporaryAccessPassMinMinutes = 10
 $script:TemporaryAccessPassMaxMinutes = 480
@@ -7253,7 +7253,7 @@ $mainXaml = @'
         <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="HeaderOperatorText" Text="Not connected" Foreground="#FFFFFF" FontSize="12" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
           <TextBlock x:Name="HeaderProfileText" Text="Permission profile: provisioning (not connected)" Foreground="#A9C1D9" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0"/>
-          <TextBlock x:Name="VersionText" Text="v1.4.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+          <TextBlock x:Name="VersionText" Text="v1.5.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
           <Button x:Name="HeaderGitHubButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Height="23" Padding="8,0" FontSize="11" HorizontalAlignment="Right" Margin="0,4,0,0" ToolTip="Open the project page on GitHub"/>
         </StackPanel>
       </Grid>
@@ -7850,7 +7850,7 @@ $mainXaml = @'
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Resilience: every Microsoft Graph request includes the /v1.0 version segment and retries transient failures (HTTP 408/425/429/5xx and throttling) with exponential backoff, honouring Retry-After as configured in options.retry."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="8. Restore tab: export a permissions snapshot (direct licenses with disabled plans, direct group memberships and manager) for an existing user before they leave, disable the account, or take a break. Later import that snapshot JSON - or import the onboarding run JSON saved when the user was created - confirm the target UPN and run a restore. A creation JSON is accepted only when its Outcome is Created or CreatedWithWarnings; it provides the account-enabled state, licenses, groups and manager recorded at creation. Restore re-enables the account when the source shows it enabled, re-assigns direct licenses, adds safe direct groups and restores the manager. Existing access not in the source is never removed; dynamic, synced and role-assignable groups and licences without available seats are skipped with warnings."/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Logs: each create, resume and restore run writes its own log in a year and month-name folder under the log folder (for example 2026\December), named &lt;username&gt;_onboarding_&lt;date&gt;_&lt;HHmm&gt;.log using the user's username scheme (for example jdoe, john.doe or doej). The date follows the Windows regional short-date field order with separators removed and two-digit day/month (for example 30122026 on a UK-region machine, 12302026 on a US-region machine, and 12052026 for 5 December in the US) and the time is 24-hour HHmm. The JSON run summary is saved beside the log with the same name and a .json extension. The session log uses the same scheme with the signed-in operator name. Exported permission snapshots default to &lt;username&gt;_permissions_&lt;date&gt;_&lt;HHmm&gt;.json. Use Change log folder to pick and remember another folder. The activity log on the main tab starts minimised and can be expanded with Show log."/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Configuration editor: run setup.ps1 in the same folder for a WPF form that edits onboarding.config.json section by section (organization, username formats, locations, licenses, groups, departments, options and safety), validates the JSON with M365-Onboarding-GUI.ps1 -CheckConfig, and saves it safely. It never stores credentials."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Configuration editor: run setup.ps1 in the same folder for a WPF form that edits onboarding.config.json section by section (organization, username formats, locations, licenses, groups, departments, options and safety), validates the JSON with M365-Onboarding-GUI.ps1 -CheckConfig, and saves it safely. Load tenant licences with the read-only Organization.Read.All scope to see Total, Assigned and Available seats (exhausted pools are flagged) and check licences into the catalog for department defaults; usage locations and country defaults use searchable country pickers. It never stores credentials."/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource Card}">
@@ -7866,7 +7866,7 @@ $mainXaml = @'
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="About and links" Style="{StaticResource CardHeader}"/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.4.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, restore directly from the onboarding run JSON saved at user creation, year and English month-name audit logs and JSON summaries, a WPF configuration editor (setup.ps1), and full audit logging."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.5.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, restore directly from the onboarding run JSON saved at user creation, year and English month-name audit logs and JSON summaries, a WPF configuration editor (setup.ps1) with live tenant licence inventory, searchable country pickers and checkbox defaults, and full audit logging."/>
                   <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <Button x:Name="GitHubLinkButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Width="132" Margin="0,0,8,0"/>
                     <Button x:Name="PortfolioLinkButton" Content="Portfolio" Style="{StaticResource BtnSmall}" Width="90" Margin="0,0,8,0"/>

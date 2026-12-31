@@ -298,9 +298,9 @@ $mainXaml = @'
                 <StackPanel>
                   <TextBlock Text="Organization" Style="{StaticResource Head}"/>
                   <TextBlock Text="Display name" Style="{StaticResource Label}"/>
-                  <TextBox x:Name="OrgDisplayName" Style="{StaticResource Tb}"/>
+                  <TextBox x:Name="OrgDisplayName" Style="{StaticResource Tb}" MaxLength="0"/>
                   <TextBlock Text="Company name" Style="{StaticResource Label}"/>
-                  <TextBox x:Name="OrgCompanyName" Style="{StaticResource Tb}"/>
+                  <TextBox x:Name="OrgCompanyName" Style="{StaticResource Tb}" MaxLength="0"/>
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/>
@@ -312,8 +312,8 @@ $mainXaml = @'
                       <TextBox x:Name="OrgDefaultDomain" Style="{StaticResource Tb}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                      <TextBlock Text="Default usage location" Style="{StaticResource Label}"/>
-                      <TextBox x:Name="OrgDefaultUsageLocation" Style="{StaticResource Tb}"/>
+                      <TextBlock Text="Default usage location (country)" Style="{StaticResource Label}"/>
+                      <ComboBox x:Name="OrgDefaultUsageLocation" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
                     </StackPanel>
                   </Grid>
                   <Grid>
@@ -516,21 +516,9 @@ $mainXaml = @'
                 <StackPanel>
                   <TextBlock Text="Usage locations" Style="{StaticResource Head}"/>
                   <ListBox x:Name="UsageList" Style="{StaticResource ListBoxStyle}" Height="120"/>
-                  <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="10"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                      <TextBlock Text="Code (for example US)" Style="{StaticResource Label}"/>
-                      <TextBox x:Name="UsageCodeInput" Style="{StaticResource Tb}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                      <TextBlock Text="Name" Style="{StaticResource Label}"/>
-                      <TextBox x:Name="UsageNameInput" Style="{StaticResource Tb}"/>
-                    </StackPanel>
-                  </Grid>
+                  <TextBlock Text="Country / usage location" Style="{StaticResource Label}"/>
+                  <ComboBox x:Name="UsageCountryCombo" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0" Text="Type a country name or ISO code (for example GB or United Kingdom) to search the list. Custom two-letter codes already in the file are preserved."/>
                   <CheckBox x:Name="UsageDefaultCheck" Content="Default usage location" Style="{StaticResource Chk}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                     <Button x:Name="UsageAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
@@ -569,8 +557,8 @@ $mainXaml = @'
                       <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                      <TextBlock Text="Usage location" Style="{StaticResource Label}"/>
-                      <TextBox x:Name="LocUsageInput" Style="{StaticResource Tb}"/>
+                      <TextBlock Text="Usage location (country)" Style="{StaticResource Label}"/>
+                      <ComboBox x:Name="LocUsageInput" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                       <TextBlock Text="Office" Style="{StaticResource Label}"/>
@@ -629,16 +617,50 @@ $mainXaml = @'
       <TabItem Header="Licenses and groups" Style="{StaticResource Tab}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="2,6,2,2" Padding="0,0,10,0">
           <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="12"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
+            <Border Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource Card}">
+              <StackPanel>
+                <Grid>
+                  <TextBlock Text="Tenant licenses" Style="{StaticResource Head}"/>
+                  <Button x:Name="TenantLicensesButton" Content="Load tenant licences" Style="{StaticResource Btn}" Width="170" HorizontalAlignment="Right"/>
+                </Grid>
+                <TextBlock x:Name="TenantLicenseStatusText" Style="{StaticResource Hint}" Text="Not connected. Load tenant licences to see Total, Assigned and Available seats from the signed-in tenant."/>
+                <Grid Margin="0,8,0,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="34"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="55"/>
+                    <ColumnDefinition Width="70"/>
+                    <ColumnDefinition Width="75"/>
+                    <ColumnDefinition Width="105"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="Use" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="1" Text="License" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="2" Text="SKU" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="3" Text="Total" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="4" Text="Assigned" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="5" Text="Available" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="6" Text="Status" Style="{StaticResource Hint}" FontWeight="SemiBold"/>
+                </Grid>
+                <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel x:Name="TenantLicenseListPanel"/>
+                </ScrollViewer>
+              </StackPanel>
+            </Border>
+            <StackPanel Grid.Row="1" Grid.Column="0">
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="License catalog" Style="{StaticResource Head}"/>
-                  <TextBlock Style="{StaticResource Hint}" Text="Optional friendly mapping. Assignable licenses are discovered from the connected tenant; entries here provide keys, display names and disabled plans."/>
+                  <TextBlock Style="{StaticResource Hint}" Text="Optional friendly mapping. Checked tenant licences are added here with their key, display name and disabled plans; department defaults select from this catalog."/>
                   <ListBox x:Name="LicenseList" Style="{StaticResource ListBoxStyle}" Height="150" Margin="0,6,0,0"/>
                   <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
@@ -667,7 +689,7 @@ $mainXaml = @'
                 </StackPanel>
               </Border>
             </StackPanel>
-            <StackPanel Grid.Column="2">
+            <StackPanel Grid.Row="1" Grid.Column="2">
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="Group catalog" Style="{StaticResource Head}"/>
@@ -753,12 +775,20 @@ $mainXaml = @'
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <StackPanel Grid.Column="0">
-                    <TextBlock Text="Default license keys (multi-select)" Style="{StaticResource Label}"/>
-                    <ListBox x:Name="DeptLicenseKeysList" SelectionMode="Multiple" Style="{StaticResource ListBoxStyle}" Height="100"/>
+                    <TextBlock Text="Default licenses (check one or more)" Style="{StaticResource Label}"/>
+                    <Border BorderBrush="#C7D2DE" BorderThickness="1" Background="#FBFCFE" Height="104">
+                      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DeptLicenseKeysPanel" Margin="6,4"/>
+                      </ScrollViewer>
+                    </Border>
                   </StackPanel>
                   <StackPanel Grid.Column="2">
-                    <TextBlock Text="Default group keys (multi-select)" Style="{StaticResource Label}"/>
-                    <ListBox x:Name="DeptGroupKeysList" SelectionMode="Multiple" Style="{StaticResource ListBoxStyle}" Height="100"/>
+                    <TextBlock Text="Default groups (check one or more)" Style="{StaticResource Label}"/>
+                    <Border BorderBrush="#C7D2DE" BorderThickness="1" Background="#FBFCFE" Height="104">
+                      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DeptGroupKeysPanel" Margin="6,4"/>
+                      </ScrollViewer>
+                    </Border>
                   </StackPanel>
                 </Grid>
                 <Button x:Name="DeptUpdateButton" Content="Apply changes to selected department" Style="{StaticResource Btn}" Width="250" HorizontalAlignment="Left" Margin="0,8,0,0"/>
@@ -913,11 +943,12 @@ $controlNames = @(
     'SafetyDryRunCheck', 'SafetyTypedConfirmCheck', 'SafetyMaxCreatesInput', 'LoggingWriteJsonCheck',
     'UsernameLowercaseCheck', 'UsernameStripDiacriticsCheck', 'UsernameMaxLengthInput', 'CollisionMaxAttemptsInput', 'CollisionSuffixStartInput',
     'FormatList', 'FormatIdInput', 'FormatLabelInput', 'FormatPatternInput', 'FormatEnabledCheck', 'FormatAddButton', 'FormatUpdateButton', 'FormatRemoveButton', 'ReservedInput',
-    'UsageList', 'UsageCodeInput', 'UsageNameInput', 'UsageDefaultCheck', 'UsageAddButton', 'UsageUpdateButton', 'UsageRemoveButton',
+    'UsageList', 'UsageCountryCombo', 'UsageDefaultCheck', 'UsageAddButton', 'UsageUpdateButton', 'UsageRemoveButton',
     'LocationList', 'LocIdInput', 'LocNameInput', 'LocUsageInput', 'LocOfficeInput', 'LocCompanyInput', 'LocStreetInput', 'LocCityInput', 'LocStateInput', 'LocPostalInput', 'LocCountryInput', 'LocPhoneInput', 'LocLanguageInput', 'LocationAddButton', 'LocationUpdateButton', 'LocationRemoveButton',
+    'TenantLicensesButton', 'TenantLicenseStatusText', 'TenantLicenseListPanel',
     'LicenseList', 'LicKeyInput', 'LicDisplayNameInput', 'LicSkuPartInput', 'LicDisabledPlansInput', 'LicenseAddButton', 'LicenseUpdateButton', 'LicenseRemoveButton',
     'GroupList', 'GrpKeyInput', 'GrpDisplayNameInput', 'GrpIdInput', 'GroupAddButton', 'GroupUpdateButton', 'GroupRemoveButton',
-    'DeptList', 'DeptIdInput', 'DeptNameInput', 'DeptDefaultLocationCombo', 'DeptDefaultJobTitleInput', 'DeptJobTitlesInput', 'DeptLicenseSkusInput', 'DeptLicenseKeysList', 'DeptGroupKeysList', 'DeptAddButton', 'DeptUpdateButton', 'DeptRemoveButton',
+    'DeptList', 'DeptIdInput', 'DeptNameInput', 'DeptDefaultLocationCombo', 'DeptDefaultJobTitleInput', 'DeptJobTitlesInput', 'DeptLicenseSkusInput', 'DeptLicenseKeysPanel', 'DeptGroupKeysPanel', 'DeptAddButton', 'DeptUpdateButton', 'DeptRemoveButton',
     'OptPermissionProfileCombo', 'OptHideGroupLicensesCheck', 'ContractorEnabledCheck', 'ContractorExcludeInput', 'ContractorExtraInput',
     'CopyEnabledCheck', 'CopyExcludeInput', 'TapEnabledCheck', 'TapOneTimeCheck', 'TapLifetimeInput', 'LifecycleEnabledCheck',
     'RetryMaxAttemptsInput', 'RetryBaseDelayInput', 'RetryMaxDelayInput', 'ApprovalRequireTicketCheck', 'WebhookEnabledCheck', 'WebhookUrlInput', 'WebhookTimeoutInput', 'WebhookBlockCheck', 'WebhookIncludePlanCheck',
@@ -940,6 +971,534 @@ foreach ($controlName in $controlNames) {
 $script:ConfigPath = [System.IO.Path]::GetFullPath($ConfigPath)
 $script:Model = $null
 $script:IsLoadingLists = $false
+$script:SuppressCountryFilter = $false
+$script:SuppressTenantEvents = $false
+$script:TenantInventory = @()
+$script:TenantInventoryLoaded = $false
+$script:TenantLicenseError = ''
+$script:TenantAccount = ''
+
+# ISO 3166-1 alpha-2 country/area codes and English names (ASCII, offline).
+# Usage locations in Microsoft 365 are the two-letter country/region codes in this list.
+$script:CountryData = @(
+    'AD|Andorra', 'AE|United Arab Emirates', 'AF|Afghanistan', 'AG|Antigua and Barbuda', 'AI|Anguilla',
+    'AL|Albania', 'AM|Armenia', 'AO|Angola', 'AQ|Antarctica', 'AR|Argentina', 'AS|American Samoa',
+    'AT|Austria', 'AU|Australia', 'AW|Aruba', 'AX|Aland Islands', 'AZ|Azerbaijan', 'BA|Bosnia and Herzegovina',
+    'BB|Barbados', 'BD|Bangladesh', 'BE|Belgium', 'BF|Burkina Faso', 'BG|Bulgaria', 'BH|Bahrain',
+    'BI|Burundi', 'BJ|Benin', 'BL|Saint Barthelemy', 'BM|Bermuda', 'BN|Brunei Darussalam', 'BO|Bolivia',
+    'BQ|Bonaire, Sint Eustatius and Saba', 'BR|Brazil', 'BS|Bahamas', 'BT|Bhutan', 'BV|Bouvet Island',
+    'BW|Botswana', 'BY|Belarus', 'BZ|Belize', 'CA|Canada', 'CC|Cocos (Keeling) Islands',
+    'CD|Congo (Democratic Republic)', 'CF|Central African Republic', 'CG|Congo', 'CH|Switzerland',
+    'CI|Cote d''Ivoire', 'CK|Cook Islands', 'CL|Chile', 'CM|Cameroon', 'CN|China', 'CO|Colombia',
+    'CR|Costa Rica', 'CU|Cuba', 'CV|Cabo Verde', 'CW|Curacao', 'CX|Christmas Island', 'CY|Cyprus',
+    'CZ|Czechia', 'DE|Germany', 'DJ|Djibouti', 'DK|Denmark', 'DM|Dominica', 'DO|Dominican Republic',
+    'DZ|Algeria', 'EC|Ecuador', 'EE|Estonia', 'EG|Egypt', 'EH|Western Sahara', 'ER|Eritrea', 'ES|Spain',
+    'ET|Ethiopia', 'FI|Finland', 'FJ|Fiji', 'FK|Falkland Islands (Malvinas)', 'FM|Micronesia',
+    'FO|Faroe Islands', 'FR|France', 'GA|Gabon', 'GB|United Kingdom', 'GD|Grenada', 'GE|Georgia',
+    'GF|French Guiana', 'GG|Guernsey', 'GH|Ghana', 'GI|Gibraltar', 'GL|Greenland', 'GM|Gambia',
+    'GN|Guinea', 'GP|Guadeloupe', 'GQ|Equatorial Guinea', 'GR|Greece',
+    'GS|South Georgia and the South Sandwich Islands', 'GT|Guatemala', 'GU|Guam', 'GW|Guinea-Bissau',
+    'GY|Guyana', 'HK|Hong Kong', 'HM|Heard Island and McDonald Islands', 'HN|Honduras', 'HR|Croatia',
+    'HT|Haiti', 'HU|Hungary', 'ID|Indonesia', 'IE|Ireland', 'IL|Israel', 'IM|Isle of Man', 'IN|India',
+    'IO|British Indian Ocean Territory', 'IQ|Iraq', 'IR|Iran', 'IS|Iceland', 'IT|Italy', 'JE|Jersey',
+    'JM|Jamaica', 'JO|Jordan', 'JP|Japan', 'KE|Kenya', 'KG|Kyrgyzstan', 'KH|Cambodia', 'KI|Kiribati',
+    'KM|Comoros', 'KN|Saint Kitts and Nevis', 'KP|Korea (Democratic People''s Republic)',
+    'KR|Korea (Republic of)', 'KW|Kuwait', 'KY|Cayman Islands', 'KZ|Kazakhstan',
+    'LA|Lao People''s Democratic Republic', 'LB|Lebanon', 'LC|Saint Lucia', 'LI|Liechtenstein',
+    'LK|Sri Lanka', 'LR|Liberia', 'LS|Lesotho', 'LT|Lithuania', 'LU|Luxembourg', 'LV|Latvia', 'LY|Libya',
+    'MA|Morocco', 'MC|Monaco', 'MD|Moldova', 'ME|Montenegro', 'MF|Saint Martin (French part)',
+    'MG|Madagascar', 'MH|Marshall Islands', 'MK|North Macedonia', 'ML|Mali', 'MM|Myanmar', 'MN|Mongolia',
+    'MO|Macao', 'MP|Northern Mariana Islands', 'MQ|Martinique', 'MR|Mauritania', 'MS|Montserrat',
+    'MT|Malta', 'MU|Mauritius', 'MV|Maldives', 'MW|Malawi', 'MX|Mexico', 'MY|Malaysia', 'MZ|Mozambique',
+    'NA|Namibia', 'NC|New Caledonia', 'NE|Niger', 'NF|Norfolk Island', 'NG|Nigeria', 'NI|Nicaragua',
+    'NL|Netherlands', 'NO|Norway', 'NP|Nepal', 'NR|Nauru', 'NU|Niue', 'NZ|New Zealand', 'OM|Oman',
+    'PA|Panama', 'PE|Peru', 'PF|French Polynesia', 'PG|Papua New Guinea', 'PH|Philippines', 'PK|Pakistan',
+    'PL|Poland', 'PM|Saint Pierre and Miquelon', 'PN|Pitcairn', 'PR|Puerto Rico', 'PS|Palestine, State of',
+    'PT|Portugal', 'PW|Palau', 'PY|Paraguay', 'QA|Qatar', 'RE|Reunion', 'RO|Romania', 'RS|Serbia',
+    'RU|Russian Federation', 'RW|Rwanda', 'SA|Saudi Arabia', 'SB|Solomon Islands', 'SC|Seychelles',
+    'SD|Sudan', 'SE|Sweden', 'SG|Singapore', 'SH|Saint Helena, Ascension and Tristan da Cunha',
+    'SI|Slovenia', 'SJ|Svalbard and Jan Mayen', 'SK|Slovakia', 'SL|Sierra Leone', 'SM|San Marino',
+    'SN|Senegal', 'SO|Somalia', 'SR|Suriname', 'SS|South Sudan', 'ST|Sao Tome and Principe',
+    'SV|El Salvador', 'SX|Sint Maarten (Dutch part)', 'SY|Syrian Arab Republic', 'SZ|Eswatini',
+    'TC|Turks and Caicos Islands', 'TD|Chad', 'TF|French Southern Territories', 'TG|Togo', 'TH|Thailand',
+    'TJ|Tajikistan', 'TK|Tokelau', 'TL|Timor-Leste', 'TM|Turkmenistan', 'TN|Tunisia', 'TO|Tonga',
+    'TR|Turkiye', 'TT|Trinidad and Tobago', 'TV|Tuvalu', 'TW|Taiwan', 'TZ|Tanzania', 'UA|Ukraine',
+    'UG|Uganda', 'UM|United States Minor Outlying Islands', 'US|United States', 'UY|Uruguay',
+    'UZ|Uzbekistan', 'VA|Holy See', 'VC|Saint Vincent and the Grenadines', 'VE|Venezuela',
+    'VG|Virgin Islands (British)', 'VI|Virgin Islands (U.S.)', 'VN|Viet Nam', 'VU|Vanuatu',
+    'WF|Wallis and Futuna', 'WS|Samoa', 'YE|Yemen', 'YT|Mayotte', 'ZA|South Africa', 'ZM|Zambia',
+    'ZW|Zimbabwe'
+)
+$script:Countries = @($script:CountryData | ForEach-Object {
+        $parts = ([string]$_).Split('|')
+        [pscustomobject]@{ Code = $parts[0]; Name = $parts[1]; Label = ('{0} - {1}' -f $parts[0], $parts[1]) }
+    })
+
+function Get-CountryByCode {
+    param([string]$Code)
+    $text = ([string]$Code).Trim()
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    foreach ($c in @($script:Countries)) { if ([string]$c.Code -ieq $text) { return $c } }
+    return $null
+}
+
+function Find-CountryMatches {
+    <# Returns country objects whose label contains every search token. An exact code returns that country. #>
+    param([string]$Query)
+    $q = ([string]$Query).Trim()
+    if ([string]::IsNullOrWhiteSpace($q)) { return @($script:Countries) }
+    $exact = Get-CountryByCode -Code $q
+    if ($null -ne $exact -and $q.Length -eq 2) { return @($exact) }
+    $tokens = @($q -split '\s+' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $found = [System.Collections.Generic.List[object]]::new()
+    foreach ($c in @($script:Countries)) {
+        $label = [string]$c.Label
+        $all = $true
+        foreach ($token in $tokens) {
+            if ($label.IndexOf($token, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { $all = $false; break }
+        }
+        if ($all) { $found.Add($c) }
+    }
+    return @($found)
+}
+
+function Resolve-CountryCode {
+    <# Resolves a typed country label, country name, ISO code or unique partial match to an uppercase code. Unknown values are returned trimmed so validation can report them. #>
+    param([string]$Text)
+    $raw = ([string]$Text).Trim()
+    if ([string]::IsNullOrWhiteSpace($raw)) { return '' }
+    $byCode = Get-CountryByCode -Code $raw
+    if ($null -ne $byCode) { return [string]$byCode.Code }
+    foreach ($c in @($script:Countries)) {
+        if ([string]$c.Name -ieq $raw -or [string]$c.Label -ieq $raw) { return [string]$c.Code }
+    }
+    if ($raw.Contains(' - ')) {
+        $prefix = $raw.Substring(0, $raw.IndexOf(' - ')).Trim()
+        $byPrefix = Get-CountryByCode -Code $prefix
+        if ($null -ne $byPrefix) { return [string]$byPrefix.Code }
+    }
+    $found = @(Find-CountryMatches -Query $raw)
+    if ($found.Count -eq 1) { return [string]$found[0].Code }
+    if ($raw -match '^[A-Za-z]{2}$') { return $raw.ToUpperInvariant() }
+    return $raw
+}
+
+function Get-CountryLabel {
+    param([string]$Code)
+    $c = Get-CountryByCode -Code $Code
+    if ($null -ne $c) { return [string]$c.Label }
+    return ([string]$Code).Trim()
+}
+
+function Set-CountryComboCode {
+    param($Combo, [string]$Code)
+    if ($null -eq $Combo) { return }
+    $script:SuppressCountryFilter = $true
+    try {
+        $Combo.ItemsSource = $script:Countries
+        $c = Get-CountryByCode -Code $Code
+        if ($null -ne $c) {
+            $Combo.SelectedValue = [string]$c.Code
+            $Combo.Text = [string]$c.Label
+        } else {
+            $Combo.SelectedIndex = -1
+            $Combo.Text = ([string]$Code).Trim()
+        }
+    } catch { } finally {
+        $script:SuppressCountryFilter = $false
+    }
+}
+
+function Get-CountryComboCode {
+    param($Combo)
+    if ($null -eq $Combo) { return '' }
+    return (Resolve-CountryCode -Text ([string]$Combo.Text))
+}
+
+function Initialize-CountryCombo {
+    param($Combo)
+    if ($null -eq $Combo) { return }
+    $Combo.ItemsSource = $script:Countries
+    $Combo.IsEditable = $true
+    $Combo.IsTextSearchEnabled = $false
+    $Combo.StaysOpenOnEdit = $true
+    $Combo.AddHandler([System.Windows.Controls.Primitives.TextBoxBase]::TextChangedEvent, [System.Windows.Controls.TextChangedEventHandler]{
+            param($sender, $e)
+            if ($script:SuppressCountryFilter) { return }
+            try {
+                $text = [string]$sender.Text
+                if ($sender.SelectedItem -and ([string]$sender.SelectedItem.Label -eq $text)) { return }
+                $script:SuppressCountryFilter = $true
+                try {
+                    $sender.ItemsSource = @(Find-CountryMatches -Query $text)
+                    if ($sender.IsKeyboardFocusWithin -and -not [string]::IsNullOrWhiteSpace($text)) {
+                        try { $sender.IsDropDownOpen = $true } catch { }
+                    }
+                } finally {
+                    $script:SuppressCountryFilter = $false
+                }
+            } catch { }
+        })
+    $Combo.Add_SelectionChanged({
+            param($sender, $e)
+            if ($script:SuppressCountryFilter) { return }
+            if ($null -eq $sender.SelectedItem) { return }
+            try {
+                $script:SuppressCountryFilter = $true
+                try {
+                    $label = [string]$sender.SelectedItem.Label
+                    $sender.ItemsSource = $script:Countries
+                    $sender.Text = $label
+                } finally {
+                    $script:SuppressCountryFilter = $false
+                }
+            } catch { }
+        })
+    $Combo.Add_LostFocus({
+            param($sender, $e)
+            if ($script:SuppressCountryFilter) { return }
+            try {
+                $script:SuppressCountryFilter = $true
+                try {
+                    $raw = [string]$sender.Text
+                    $code = Resolve-CountryCode -Text $raw
+                    $sender.ItemsSource = $script:Countries
+                    if ([string]::IsNullOrWhiteSpace($code)) {
+                        $sender.SelectedIndex = -1
+                        $sender.Text = ''
+                    } else {
+                        $c = Get-CountryByCode -Code $code
+                        if ($null -ne $c) {
+                            $sender.SelectedValue = [string]$c.Code
+                            $sender.Text = [string]$c.Label
+                        } else {
+                            $sender.SelectedIndex = -1
+                            $sender.Text = $raw.Trim()
+                        }
+                    }
+                } finally {
+                    $script:SuppressCountryFilter = $false
+                }
+            } catch { }
+        })
+}
+
+function Initialize-CountryCombos {
+    Initialize-CountryCombo -Combo $script:OrgDefaultUsageLocation
+    Initialize-CountryCombo -Combo $script:LocUsageInput
+    Initialize-CountryCombo -Combo $script:UsageCountryCombo
+}
+
+function Get-SetupCheckPanelKeys {
+    param($Panel)
+    $keys = [System.Collections.Generic.List[string]]::new()
+    if ($null -eq $Panel) { return @() }
+    foreach ($child in @($Panel.Children)) {
+        if ($child -is [System.Windows.Controls.CheckBox] -and $child.IsChecked -eq $true) { $keys.Add([string]$child.Tag) }
+    }
+    return @($keys)
+}
+
+function Set-SetupCheckPanelSelection {
+    param($Panel, $Keys)
+    if ($null -eq $Panel) { return }
+    $set = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($k in @($Keys)) { if (-not [string]::IsNullOrWhiteSpace([string]$k)) { [void]$set.Add([string]$k) } }
+    foreach ($child in @($Panel.Children)) {
+        if ($child -is [System.Windows.Controls.CheckBox]) { $child.IsChecked = $set.Contains([string]$child.Tag) }
+    }
+}
+
+function Find-SetupTenantRow {
+    param($Inventory, [string]$SkuPartNumber)
+    if ([string]::IsNullOrWhiteSpace($SkuPartNumber)) { return $null }
+    foreach ($row in @($Inventory)) {
+        if ($null -ne $row -and ([string]$row.SkuPartNumber -ieq $SkuPartNumber)) { return $row }
+    }
+    return $null
+}
+
+function ConvertFrom-SetupSubscribedSkus {
+    <#
+        Pure conversion of Microsoft Graph /subscribedSkus objects into per-SKU inventory rows with
+        Total (prepaidUnits.enabled), Assigned (consumedUnits), Available, Assignable and Exhausted
+        flags. Multiple subscribedSku records with the same SKU part number are aggregated.
+    #>
+    param($Skus)
+    $grouped = [ordered]@{}
+    foreach ($s in @($Skus)) {
+        if ($null -eq $s) { continue }
+        $part = ([string]$s.skuPartNumber).Trim().ToUpperInvariant()
+        if ([string]::IsNullOrWhiteSpace($part)) { continue }
+        if (-not $grouped.Contains($part)) {
+            $grouped[$part] = @{
+                SkuPartNumber    = $part
+                SkuId            = ''
+                SkuIds           = [System.Collections.Generic.List[string]]::new()
+                Total            = 0
+                Assigned         = 0
+                HasEnabled       = $false
+                CapabilityStatus = ''
+                AppliesTo        = [System.Collections.Generic.List[string]]::new()
+            }
+        }
+        $e = $grouped[$part]
+        $sid = [string]$s.skuId
+        if (-not [string]::IsNullOrWhiteSpace($sid) -and -not ($e.SkuIds -contains $sid)) {
+            $e.SkuIds.Add($sid)
+            if ([string]::IsNullOrWhiteSpace([string]$e.SkuId)) { $e.SkuId = $sid }
+        }
+        $status = [string]$s.capabilityStatus
+        if (-not [string]::IsNullOrWhiteSpace($status) -and [string]::IsNullOrWhiteSpace([string]$e.CapabilityStatus)) { $e.CapabilityStatus = $status }
+        $applies = @()
+        try {
+            if ($null -ne $s.appliesTo) {
+                if ($s.appliesTo -is [string]) { $applies = @([string]$s.appliesTo) }
+                else { $applies = @($s.appliesTo | ForEach-Object { [string]$_ }) }
+            }
+        } catch { $applies = @() }
+        foreach ($a in @($applies)) {
+            if (-not [string]::IsNullOrWhiteSpace($a) -and -not ($e.AppliesTo -contains $a)) { $e.AppliesTo.Add($a) }
+        }
+        if ($status -ieq 'Enabled') {
+            $e.HasEnabled = $true
+            $enabled = 0
+            try {
+                if ($null -ne $s.prepaidUnits -and $null -ne $s.prepaidUnits.enabled) { $enabled = [int]$s.prepaidUnits.enabled }
+                elseif ($null -ne $s.enabled) { $enabled = [int]$s.enabled }
+            } catch { $enabled = 0 }
+            $e.Total += $enabled
+            try { $e.Assigned += [int]$s.consumedUnits } catch { }
+        }
+    }
+    $rows = [System.Collections.Generic.List[object]]::new()
+    foreach ($key in @($grouped.Keys | Sort-Object)) {
+        $e = $grouped[$key]
+        $hasUser = ($e.AppliesTo.Count -eq 0)
+        foreach ($a in @($e.AppliesTo)) { if ($a -ieq 'User') { $hasUser = $true } }
+        $assignable = ([bool]$e.HasEnabled) -and $hasUser -and ($e.SkuIds.Count -gt 0)
+        $available = [Math]::Max(0, ([int]$e.Total - [int]$e.Assigned))
+        $exhausted = $assignable -and ($available -le 0)
+        $statusText = 'Available'
+        if (-not $e.HasEnabled) { $statusText = 'Not enabled' }
+        elseif (-not $hasUser) { $statusText = 'Not for users' }
+        elseif ($e.SkuIds.Count -eq 0) { $statusText = 'No SKU id' }
+        elseif ($exhausted) { $statusText = 'Exhausted' }
+        $detail = if ($assignable) { '{0} of {1} seat(s) available' -f $available, [int]$e.Total } else { 'Not assignable: {0}' -f $statusText }
+        $rows.Add([pscustomobject]@{
+                SkuPartNumber    = [string]$e.SkuPartNumber
+                DisplayName      = [string]$e.SkuPartNumber
+                SkuId            = [string]$e.SkuId
+                SkuIds           = @($e.SkuIds)
+                Total            = [int]$e.Total
+                Assigned         = [int]$e.Assigned
+                Available        = [int]$available
+                CapabilityStatus = [string]$e.CapabilityStatus
+                AppliesTo        = @($e.AppliesTo)
+                Assignable       = [bool]$assignable
+                Exhausted        = [bool]$exhausted
+                StatusText       = [string]$statusText
+                Detail           = [string]$detail
+            })
+    }
+    return @($rows)
+}
+
+function Resolve-SetupGraphUri {
+    <# Normalises a Microsoft Graph request path to an absolute versioned URL; mirrors Resolve-OnboardGraphUri. #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Uri)
+    $text = ([string]$Uri).Trim()
+    if ([string]::IsNullOrWhiteSpace($text)) { throw 'A Microsoft Graph request URI is required.' }
+    $base = 'https://graph.microsoft.com'
+    if ($text -match '^https?://') {
+        try {
+            $parsed = [uri]$text
+            $path = $parsed.AbsolutePath
+            if ($path -match '(?i)^/(v1\.0|beta)(/|$)') { return $text }
+            $prefix = '{0}://{1}' -f $parsed.Scheme, $parsed.Authority
+            if ([string]::IsNullOrEmpty($path) -or $path -eq '/') { return ($prefix + '/v1.0' + $parsed.Query) }
+            return ($prefix + '/v1.0' + $path + $parsed.Query)
+        } catch { return $text }
+    }
+    if ($text -match '(?i)^/?(v1\.0|beta)(/|$)') {
+        if ($text.StartsWith('/')) { return ($base + $text) }
+        return ($base + '/' + $text)
+    }
+    if ($text.StartsWith('/')) { return ($base + '/v1.0' + $text) }
+    return ($base + '/v1.0/' + $text.TrimStart('/'))
+}
+
+function Invoke-OnboardGraphRequest {
+    <# Single entry point for Graph requests made by setup.ps1 (read-only tenant inventory calls). #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Method,
+        [Parameter(Mandatory)][string]$Uri,
+        [string]$Body,
+        [string]$ContentType,
+        [hashtable]$Headers,
+        [string]$OutputType
+    )
+    $normalized = Resolve-SetupGraphUri -Uri $Uri
+    $call = @{ Method = $Method; Uri = $normalized; ErrorAction = 'Stop' }
+    if ($PSBoundParameters.ContainsKey('Body')) { $call['Body'] = $Body }
+    if ($PSBoundParameters.ContainsKey('ContentType')) { $call['ContentType'] = $ContentType }
+    if ($PSBoundParameters.ContainsKey('Headers')) { $call['Headers'] = $Headers }
+    if ($PSBoundParameters.ContainsKey('OutputType')) { $call['OutputType'] = $OutputType }
+    for ($attempt = 1; ; $attempt++) {
+        try { return (Invoke-MgGraphRequest @call) } catch {
+            $msg = [string]$_.Exception.Message
+            $transient = ($msg -match '(?i)429|throttl|timeout|temporar|\b50[234]\b')
+            if (-not $transient -or $attempt -ge 3) { throw }
+            Start-Sleep -Milliseconds (400 * $attempt)
+        }
+    }
+}
+
+function Get-SetupGraphCollection {
+    <# Returns all items from a Microsoft Graph collection, following @odata.nextLink paging. #>
+    param([Parameter(Mandatory)][string]$Uri, [int]$MaxPages = 100)
+    $items = [System.Collections.Generic.List[object]]::new()
+    $next = $Uri
+    $guard = 0
+    while ($next -and $guard -lt $MaxPages) {
+        $guard++
+        $resp = Invoke-OnboardGraphRequest -Method GET -Uri $next -OutputType PSObject
+        if ($null -eq $resp) { break }
+        $values = $null
+        try { $values = $resp.value } catch { $values = $null }
+        if ($null -ne $values) { foreach ($v in @($values)) { $items.Add($v) } }
+        $next = $null
+        try { $next = $resp.'@odata.nextLink' } catch { $next = $null }
+    }
+    return @($items)
+}
+
+function Get-SetupTenantLicenseInventory {
+    <#
+        Connects interactively with the least-privilege read-only Organization.Read.All scope, reads
+        /subscribedSkus and returns Total/Assigned/Available inventory rows. Stores no credentials.
+    #>
+    param([string]$TenantId = '')
+    $result = [pscustomobject]@{ Ok = $false; Licenses = @(); Account = ''; Error = $null }
+    try {
+        $module = Get-Module -ListAvailable -Name 'Microsoft.Graph.Authentication' | Sort-Object Version -Descending | Select-Object -First 1
+        if (-not $module) { throw 'Microsoft.Graph.Authentication is not installed. Run: Install-Module Microsoft.Graph.Authentication -Scope CurrentUser' }
+        if (-not (Get-Module -Name 'Microsoft.Graph.Authentication')) { Import-Module -Name 'Microsoft.Graph.Authentication' -ErrorAction Stop }
+        $existing = $null
+        try { $existing = Get-MgContext -ErrorAction SilentlyContinue } catch { $existing = $null }
+        if ($existing) { try { Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null } catch { } }
+        $params = @{ Scopes = @('Organization.Read.All'); NoWelcome = $true }
+        if (-not [string]::IsNullOrWhiteSpace($TenantId)) { $params['TenantId'] = $TenantId.Trim() }
+        Connect-MgGraph @params | Out-Null
+        $ctx = Get-MgContext -ErrorAction Stop
+        if (-not $ctx) { throw 'Connect-MgGraph did not return a context.' }
+        $result.Account = [string]$ctx.Account
+        $raw = @(Get-SetupGraphCollection -Uri '/subscribedSkus?$select=id,skuId,skuPartNumber,appliesTo,consumedUnits,capabilityStatus,prepaidUnits')
+        $result.Licenses = @(ConvertFrom-SetupSubscribedSkus -Skus $raw)
+        $result.Ok = $true
+    } catch {
+        $result.Error = [string]$_.Exception.Message
+    }
+    return $result
+}
+
+function Add-SetupCatalogLicenseForTenantSku {
+    <# Adds a friendly catalog entry for a tenant SKU part number when absent and returns its key. #>
+    param($Model, [string]$SkuPartNumber)
+    if ($null -eq $Model -or [string]::IsNullOrWhiteSpace($SkuPartNumber)) { return '' }
+    $sp = $SkuPartNumber.Trim().ToUpperInvariant()
+    foreach ($lic in @($Model['licenses'])) {
+        if ($null -ne $lic -and ([string](Get-MapText $lic 'skuPartNumber')) -ieq $sp) { return (Get-MapText $lic 'key') }
+    }
+    $base = ($sp -replace '[^A-Za-z0-9._-]', '-').ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = 'sku' }
+    if ($base -notmatch '^[A-Za-z0-9]') { $base = 'sku-' + $base }
+    $used = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($lic in @($Model['licenses'])) { $k = Get-MapText $lic 'key'; if ($k) { [void]$used.Add($k) } }
+    $key = $base
+    $suffix = 2
+    while (-not $used.Add($key)) { $key = '{0}-{1}' -f $base, $suffix; $suffix++ }
+    $items = @($Model['licenses'])
+    $items += [ordered]@{ key = $key; displayName = $sp; skuPartNumber = $sp; disabledPlans = @() }
+    $Model['licenses'] = @($items)
+    return $key
+}
+
+function Remove-SetupCatalogLicenseByKey {
+    <# Removes a catalog license only when no department references it as a default licenseKey. #>
+    param($Model, [string]$Key)
+    if ($null -eq $Model -or [string]::IsNullOrWhiteSpace($Key)) { return [pscustomobject]@{ Removed = $false; Reason = 'No license key.' } }
+    foreach ($dept in @($Model['departments'])) {
+        if ($null -eq $dept) { continue }
+        foreach ($lk in @(Get-MapArray $dept 'licenseKeys')) {
+            if ([string]$lk -ieq $Key) {
+                return [pscustomobject]@{ Removed = $false; Reason = ('License "{0}" is used by department "{1}" defaults. Remove it from the department first.' -f $Key, (Get-MapText $dept 'id')) }
+            }
+        }
+    }
+    $keep = @()
+    $found = $false
+    foreach ($lic in @($Model['licenses'])) {
+        if ($null -ne $lic -and ([string](Get-MapText $lic 'key')) -ieq $Key) { $found = $true; continue }
+        $keep += $lic
+    }
+    if (-not $found) { return [pscustomobject]@{ Removed = $false; Reason = ('License "{0}" is not in the catalog.' -f $Key) } }
+    $Model['licenses'] = @($keep)
+    return [pscustomobject]@{ Removed = $true; Reason = '' }
+}
+
+function Get-SetupCatalogLicenseBySku {
+    param($Model, [string]$SkuPartNumber)
+    if ($null -eq $Model -or [string]::IsNullOrWhiteSpace($SkuPartNumber)) { return $null }
+    foreach ($lic in @($Model['licenses'])) {
+        if ($null -ne $lic -and ([string](Get-MapText $lic 'skuPartNumber')) -ieq $SkuPartNumber) { return $lic }
+    }
+    return $null
+}
+
+function Get-SetupDepartmentLicenseOptions {
+    <# Builds department default license checkbox options from the catalog, annotated with tenant availability when loaded. #>
+    param($Model, $Inventory)
+    $options = [System.Collections.Generic.List[object]]::new()
+    if ($null -eq $Model) { return @() }
+    foreach ($lic in @($Model['licenses'])) {
+        if ($null -eq $lic) { continue }
+        $key = Get-MapText $lic 'key'
+        if ([string]::IsNullOrWhiteSpace($key)) { continue }
+        $display = Get-MapText $lic 'displayName'
+        if ([string]::IsNullOrWhiteSpace($display)) { $display = $key }
+        $sku = Get-MapText $lic 'skuPartNumber'
+        $label = '{0} ({1})' -f $display, $key
+        $tooltip = 'License key: {0} | SKU part number: {1}' -f $key, $sku
+        $exhausted = $false
+        $available = $null
+        $total = $null
+        if (-not [string]::IsNullOrWhiteSpace($sku) -and @($Inventory).Count -gt 0) {
+            $row = Find-SetupTenantRow -Inventory $Inventory -SkuPartNumber $sku
+            if ($null -ne $row) {
+                $available = [int]$row.Available
+                $total = [int]$row.Total
+                $exhausted = [bool]$row.Exhausted
+                if ($row.Exhausted) { $label += ' - EXHAUSTED ({0}/{1} available)' -f $available, $total }
+                elseif ($row.Assignable) { $label += ' - {0}/{1} available' -f $available, $total }
+                else { $label += ' - {0}' -f [string]$row.StatusText }
+                $tooltip += ' | Tenant: {0}' -f [string]$row.Detail
+            } else {
+                $label += ' - not in tenant'
+            }
+        }
+        $options.Add([pscustomobject]@{
+                Key       = $key
+                Label     = $label
+                Exhausted = [bool]$exhausted
+                Available = $available
+                Total     = $total
+                ToolTip   = $tooltip
+            })
+    }
+    return @($options)
+}
 
 function ConvertTo-OrderedData {
     param($Value)
@@ -1105,8 +1664,36 @@ function Get-JsonFromModel {
     return ($script:Model | ConvertTo-Json -Depth 20)
 }
 
+function Add-SetupCheckBox {
+    param($Panel, [string]$Text, [string]$Tag, [bool]$Checked = $false, [string]$ToolTip = '')
+    if ($null -eq $Panel) { return $null }
+    $cb = New-Object System.Windows.Controls.CheckBox
+    $cb.Content = $Text
+    $cb.Tag = $Tag
+    $cb.IsChecked = $Checked
+    $cb.Margin = New-Object System.Windows.Thickness(0, 3, 0, 3)
+    $cb.VerticalContentAlignment = [System.Windows.VerticalAlignment]::Center
+    if (-not [string]::IsNullOrWhiteSpace($ToolTip)) { $cb.ToolTip = $ToolTip }
+    [void]$Panel.Children.Add($cb)
+    return $cb
+}
+
 function Update-ListSources {
-    # Refresh combo boxes and selection lists that depend on list values.
+    # Refresh combo boxes and selection lists that depend on list values. Current selections are
+    # captured before ItemsSource is replaced and restored afterwards so list edits elsewhere never
+    # blank the default department/location or the department default license/group checkboxes.
+    $prevDeptId = [string]$script:DefaultsDepartmentCombo.SelectedValue
+    $prevLocId = [string]$script:DefaultsLocationCombo.SelectedValue
+    $prevDeptLocId = [string]$script:DeptDefaultLocationCombo.SelectedValue
+    $prevUsageIdx = [int]$script:UsageList.SelectedIndex
+    $prevLocationIdx = [int]$script:LocationList.SelectedIndex
+    $prevLicenseIdx = [int]$script:LicenseList.SelectedIndex
+    $prevGroupIdx = [int]$script:GroupList.SelectedIndex
+    $prevDeptIdx = [int]$script:DeptList.SelectedIndex
+    $prevFormatIdx = [int]$script:FormatList.SelectedIndex
+    $checkedLicKeys = @(Get-SetupCheckPanelKeys -Panel $script:DeptLicenseKeysPanel)
+    $checkedGrpKeys = @(Get-SetupCheckPanelKeys -Panel $script:DeptGroupKeysPanel)
+
     $script:IsLoadingLists = $true
     try {
         $deptItems = @()
@@ -1123,11 +1710,6 @@ function Update-ListSources {
         $script:DefaultsLocationCombo.ItemsSource = @($locItems)
         $script:DeptDefaultLocationCombo.ItemsSource = @($locItems)
 
-        $licKeys = @()
-        foreach ($lic in @($script:Model['licenses'])) { $k = Get-MapText $lic 'key'; if ($k) { $licKeys += $k } }
-        $grpKeys = @()
-        foreach ($g in @($script:Model['groups'])) { $k = Get-MapText $g 'key'; if ($k) { $grpKeys += $k } }
-
         $script:UsageList.ItemsSource = @(@($script:Model['usageLocations']) | ForEach-Object { '{0} - {1}' -f (Get-MapText $_ 'code'), (Get-MapText $_ 'name') })
         $script:LocationList.ItemsSource = @(@($script:Model['locations']) | ForEach-Object { '{0} - {1}' -f (Get-MapText $_ 'id'), (Get-MapText $_ 'name') })
         $script:LicenseList.ItemsSource = @(@($script:Model['licenses']) | ForEach-Object { '{0} - {1} ({2})' -f (Get-MapText $_ 'key'), (Get-MapText $_ 'displayName'), (Get-MapText $_ 'skuPartNumber') })
@@ -1136,8 +1718,39 @@ function Update-ListSources {
         $formats = @($script:Model['username']['formats'])
         $script:FormatList.ItemsSource = @($formats | ForEach-Object { '{0} - {1} [{2}]{3}' -f (Get-MapText $_ 'id'), (Get-MapText $_ 'pattern'), (Get-MapText $_ 'label'), $(if (Get-MapBool $_ 'enabled' $true) { '' } else { ' (disabled)' }) })
 
-        $script:DeptLicenseKeysList.ItemsSource = @($licKeys)
-        $script:DeptGroupKeysList.ItemsSource = @($grpKeys)
+        # Restore combo selections if the value still exists in the rebuilt list.
+        if ($prevDeptId -and @($deptItems | Where-Object { $_.Id -eq $prevDeptId }).Count -gt 0) { $script:DefaultsDepartmentCombo.SelectedValue = $prevDeptId }
+        elseif (-not $prevDeptId) { $script:DefaultsDepartmentCombo.SelectedValue = '' }
+        if ($prevLocId -and @($locItems | Where-Object { $_.Id -eq $prevLocId }).Count -gt 0) { $script:DefaultsLocationCombo.SelectedValue = $prevLocId }
+        elseif (-not $prevLocId) { $script:DefaultsLocationCombo.SelectedValue = '' }
+        if ($prevDeptLocId -and @($locItems | Where-Object { $_.Id -eq $prevDeptLocId }).Count -gt 0) { $script:DeptDefaultLocationCombo.SelectedValue = $prevDeptLocId }
+        elseif (-not $prevDeptLocId) { $script:DeptDefaultLocationCombo.SelectedValue = '' }
+
+        # Restore list selections while selection-changed handlers are still suppressed.
+        if ($prevUsageIdx -ge 0 -and $prevUsageIdx -lt @($script:UsageList.Items).Count) { $script:UsageList.SelectedIndex = $prevUsageIdx }
+        if ($prevLocationIdx -ge 0 -and $prevLocationIdx -lt @($script:LocationList.Items).Count) { $script:LocationList.SelectedIndex = $prevLocationIdx }
+        if ($prevLicenseIdx -ge 0 -and $prevLicenseIdx -lt @($script:LicenseList.Items).Count) { $script:LicenseList.SelectedIndex = $prevLicenseIdx }
+        if ($prevGroupIdx -ge 0 -and $prevGroupIdx -lt @($script:GroupList.Items).Count) { $script:GroupList.SelectedIndex = $prevGroupIdx }
+        if ($prevDeptIdx -ge 0 -and $prevDeptIdx -lt @($script:DeptList.Items).Count) { $script:DeptList.SelectedIndex = $prevDeptIdx }
+        if ($prevFormatIdx -ge 0 -and $prevFormatIdx -lt @($script:FormatList.Items).Count) { $script:FormatList.SelectedIndex = $prevFormatIdx }
+
+        # Rebuild department default license/group checkbox lists from the catalogs, preserving
+        # any checks already made in the editor.
+        $script:DeptLicenseKeysPanel.Children.Clear()
+        $licSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($k in @($checkedLicKeys)) { if ($k) { [void]$licSet.Add($k) } }
+        foreach ($opt in @(Get-SetupDepartmentLicenseOptions -Model $script:Model -Inventory $script:TenantInventory)) {
+            $null = Add-SetupCheckBox -Panel $script:DeptLicenseKeysPanel -Text ([string]$opt.Label) -Tag ([string]$opt.Key) -Checked ($licSet.Contains([string]$opt.Key)) -ToolTip ([string]$opt.ToolTip)
+        }
+        $script:DeptGroupKeysPanel.Children.Clear()
+        $grpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($k in @($checkedGrpKeys)) { if ($k) { [void]$grpSet.Add($k) } }
+        foreach ($g in @($script:Model['groups'])) {
+            $k = Get-MapText $g 'key'
+            if ([string]::IsNullOrWhiteSpace($k)) { continue }
+            $label = '{0} ({1})' -f (Get-MapText $g 'displayName'), $k
+            $null = Add-SetupCheckBox -Panel $script:DeptGroupKeysPanel -Text $label -Tag $k -Checked ($grpSet.Contains($k)) -ToolTip ('Group key: {0}' -f $k)
+        }
     } finally {
         $script:IsLoadingLists = $false
     }
@@ -1159,12 +1772,18 @@ function Clear-ListSelectors {
 
 function Load-ListEditors {
     Update-ListSources
-    $script:UsageList.SelectedIndex = 0
-    $script:LocationList.SelectedIndex = 0
-    $script:LicenseList.SelectedIndex = 0
-    $script:GroupList.SelectedIndex = 0
-    $script:DeptList.SelectedIndex = 0
-    $script:FormatList.SelectedIndex = 0
+    $script:UsageList.SelectedIndex = $(if (@($script:UsageList.Items).Count -gt 0) { 0 } else { -1 })
+    $script:LocationList.SelectedIndex = $(if (@($script:LocationList.Items).Count -gt 0) { 0 } else { -1 })
+    $script:LicenseList.SelectedIndex = $(if (@($script:LicenseList.Items).Count -gt 0) { 0 } else { -1 })
+    $script:GroupList.SelectedIndex = $(if (@($script:GroupList.Items).Count -gt 0) { 0 } else { -1 })
+    $script:DeptList.SelectedIndex = $(if (@($script:DeptList.Items).Count -gt 0) { 0 } else { -1 })
+    $script:FormatList.SelectedIndex = $(if (@($script:FormatList.Items).Count -gt 0) { 0 } else { -1 })
+    Load-FormatEditor
+    Load-UsageEditor
+    Load-LocationEditor
+    Load-LicenseEditor
+    Load-GroupEditor
+    Load-DeptEditor
 }
 
 function Load-ConfigIntoUi {
@@ -1173,7 +1792,7 @@ function Load-ConfigIntoUi {
     $script:OrgDisplayName.Text = Get-MapText $org 'displayName'
     $script:OrgCompanyName.Text = Get-MapText $org 'companyName'
     $script:OrgDefaultDomain.Text = Get-MapText $org 'defaultDomain'
-    $script:OrgDefaultUsageLocation.Text = Get-MapText $org 'defaultUsageLocation'
+    Set-CountryComboCode -Combo $script:OrgDefaultUsageLocation -Code (Get-MapText $org 'defaultUsageLocation')
     $script:OrgDefaultLanguage.Text = Get-MapText $org 'defaultLanguage'
     $script:OrgLogoPath.Text = Get-MapText $org 'logoPath'
     $script:OrgAllowedDomains.Text = (@(Get-MapArray $org 'allowedDomains') -join [Environment]::NewLine)
@@ -1249,18 +1868,22 @@ function Load-ConfigIntoUi {
     $script:WebhookIncludePlanCheck.IsChecked = Get-MapBool $webhook 'includePlan' $true
 
     Load-ListEditors
-    $script:DefaultsDepartmentCombo.SelectedValue = Get-MapText $defs 'departmentId'
-    $script:DefaultsLocationCombo.SelectedValue = Get-MapText $defs 'locationId'
+    $deptDefault = Get-MapText $defs 'departmentId'
+    $locDefault = Get-MapText $defs 'locationId'
+    $script:DefaultsDepartmentCombo.SelectedValue = $deptDefault
+    $script:DefaultsLocationCombo.SelectedValue = $locDefault
     $script:JsonPreviewBox.Text = Get-JsonFromModel
+    Update-TenantLicenseUi
 }
 
 function Update-ModelFromSimpleUi {
     $m = $script:Model
     $org = $m['organization']
+    # Keep the exact organization text (do not trim or truncate); names such as "Chris Munn's Labs" must save intact.
     $org['displayName'] = [string]$script:OrgDisplayName.Text
     $org['companyName'] = [string]$script:OrgCompanyName.Text
     $org['defaultDomain'] = [string]$script:OrgDefaultDomain.Text
-    $org['defaultUsageLocation'] = [string]$script:OrgDefaultUsageLocation.Text
+    $org['defaultUsageLocation'] = Get-CountryComboCode -Combo $script:OrgDefaultUsageLocation
     $org['defaultLanguage'] = [string]$script:OrgDefaultLanguage.Text
     $org['logoPath'] = [string]$script:OrgLogoPath.Text
     $org['allowedDomains'] = @(Split-MultiText ([string]$script:OrgAllowedDomains.Text))
@@ -1362,20 +1985,29 @@ function Sync-UsageEditor {
     $items = @($script:Model['usageLocations'])
     if ($idx -lt 0 -or $idx -ge $items.Count) { return }
     $it = $items[$idx]
-    $it['code'] = ([string]$script:UsageCodeInput.Text).Trim()
-    $it['name'] = ([string]$script:UsageNameInput.Text).Trim()
+    $code = Resolve-CountryCode -Text ([string]$script:UsageCountryCombo.Text)
+    $country = Get-CountryByCode -Code $code
+    if ($null -ne $country) {
+        $name = [string]$country.Name
+    } else {
+        $oldCode = Get-MapText $it 'code'
+        if ($oldCode -ieq $code) { $name = Get-MapText $it 'name' } else { $name = $code }
+        if ([string]::IsNullOrWhiteSpace($name)) { $name = $code }
+    }
+    $it['code'] = $code
+    $it['name'] = $name
     $it['default'] = [bool](Get-Checked $script:UsageDefaultCheck)
 }
 function Load-UsageEditor {
     $idx = [int]$script:UsageList.SelectedIndex
     $items = @($script:Model['usageLocations'])
     if ($idx -lt 0 -or $idx -ge $items.Count) {
-        $script:UsageCodeInput.Text = ''; $script:UsageNameInput.Text = ''; $script:UsageDefaultCheck.IsChecked = $false
+        Set-CountryComboCode -Combo $script:UsageCountryCombo -Code ''
+        $script:UsageDefaultCheck.IsChecked = $false
         return
     }
     $it = $items[$idx]
-    $script:UsageCodeInput.Text = Get-MapText $it 'code'
-    $script:UsageNameInput.Text = Get-MapText $it 'name'
+    Set-CountryComboCode -Combo $script:UsageCountryCombo -Code (Get-MapText $it 'code')
     $script:UsageDefaultCheck.IsChecked = Get-MapBool $it 'default' $false
 }
 
@@ -1386,7 +2018,7 @@ function Sync-LocationEditor {
     $it = $items[$idx]
     $it['id'] = ([string]$script:LocIdInput.Text).Trim()
     $it['name'] = ([string]$script:LocNameInput.Text).Trim()
-    $it['usageLocation'] = ([string]$script:LocUsageInput.Text).Trim()
+    $it['usageLocation'] = Get-CountryComboCode -Combo $script:LocUsageInput
     $it['office'] = ([string]$script:LocOfficeInput.Text).Trim()
     $it['companyName'] = ([string]$script:LocCompanyInput.Text).Trim()
     $it['streetAddress'] = ([string]$script:LocStreetInput.Text).Trim()
@@ -1401,13 +2033,14 @@ function Load-LocationEditor {
     $idx = [int]$script:LocationList.SelectedIndex
     $items = @($script:Model['locations'])
     if ($idx -lt 0 -or $idx -ge $items.Count) {
-        foreach ($b in @($script:LocIdInput, $script:LocNameInput, $script:LocUsageInput, $script:LocOfficeInput, $script:LocCompanyInput, $script:LocStreetInput, $script:LocCityInput, $script:LocStateInput, $script:LocPostalInput, $script:LocCountryInput, $script:LocPhoneInput, $script:LocLanguageInput)) { $b.Text = '' }
+        foreach ($b in @($script:LocIdInput, $script:LocNameInput, $script:LocOfficeInput, $script:LocCompanyInput, $script:LocStreetInput, $script:LocCityInput, $script:LocStateInput, $script:LocPostalInput, $script:LocCountryInput, $script:LocPhoneInput, $script:LocLanguageInput)) { $b.Text = '' }
+        Set-CountryComboCode -Combo $script:LocUsageInput -Code ''
         return
     }
     $it = $items[$idx]
     $script:LocIdInput.Text = Get-MapText $it 'id'
     $script:LocNameInput.Text = Get-MapText $it 'name'
-    $script:LocUsageInput.Text = Get-MapText $it 'usageLocation'
+    Set-CountryComboCode -Combo $script:LocUsageInput -Code (Get-MapText $it 'usageLocation')
     $script:LocOfficeInput.Text = Get-MapText $it 'office'
     $script:LocCompanyInput.Text = Get-MapText $it 'companyName'
     $script:LocStreetInput.Text = Get-MapText $it 'streetAddress'
@@ -1476,16 +2109,14 @@ function Sync-DeptEditor {
     $it['defaultJobTitle'] = ([string]$script:DeptDefaultJobTitleInput.Text).Trim()
     $it['jobTitles'] = @(Split-Lines ([string]$script:DeptJobTitlesInput.Text))
     $it['licenseSkuPartNumbers'] = @(Split-MultiText ([string]$script:DeptLicenseSkusInput.Text))
-    $licSel = @($script:DeptLicenseKeysList.SelectedItems | ForEach-Object { [string]$_ })
-    $grpSel = @($script:DeptGroupKeysList.SelectedItems | ForEach-Object { [string]$_ })
-    $it['licenseKeys'] = @($licSel)
-    $it['groupKeys'] = @($grpSel)
+    $it['licenseKeys'] = @(Get-SetupCheckPanelKeys -Panel $script:DeptLicenseKeysPanel)
+    $it['groupKeys'] = @(Get-SetupCheckPanelKeys -Panel $script:DeptGroupKeysPanel)
 }
 function Load-DeptEditor {
     $idx = [int]$script:DeptList.SelectedIndex
     $items = @($script:Model['departments'])
-    $script:DeptLicenseKeysList.SelectedItems.Clear()
-    $script:DeptGroupKeysList.SelectedItems.Clear()
+    Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @()
+    Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @()
     if ($idx -lt 0 -or $idx -ge $items.Count) {
         $script:DeptIdInput.Text = ''; $script:DeptNameInput.Text = ''; $script:DeptDefaultLocationCombo.SelectedValue = ''; $script:DeptDefaultJobTitleInput.Text = ''
         $script:DeptJobTitlesInput.Text = ''; $script:DeptLicenseSkusInput.Text = ''
@@ -1498,18 +2129,8 @@ function Load-DeptEditor {
     $script:DeptDefaultJobTitleInput.Text = Get-MapText $it 'defaultJobTitle'
     $script:DeptJobTitlesInput.Text = (@(Get-MapArray $it 'jobTitles') -join [Environment]::NewLine)
     $script:DeptLicenseSkusInput.Text = (@(Get-MapArray $it 'licenseSkuPartNumbers') -join [Environment]::NewLine)
-    $licSet = @{}
-    foreach ($k in @(Get-MapArray $it 'licenseKeys')) { $licSet[[string]$k] = $true }
-    for ($i = 0; $i -lt @($script:DeptLicenseKeysList.Items).Count; $i++) {
-        $val = [string]$script:DeptLicenseKeysList.Items[$i]
-        if ($licSet.ContainsKey($val)) { $script:DeptLicenseKeysList.SelectedItems.Add($script:DeptLicenseKeysList.Items[$i]) }
-    }
-    $grpSet = @{}
-    foreach ($k in @(Get-MapArray $it 'groupKeys')) { $grpSet[[string]$k] = $true }
-    for ($i = 0; $i -lt @($script:DeptGroupKeysList.Items).Count; $i++) {
-        $val = [string]$script:DeptGroupKeysList.Items[$i]
-        if ($grpSet.ContainsKey($val)) { $script:DeptGroupKeysList.SelectedItems.Add($script:DeptGroupKeysList.Items[$i]) }
-    }
+    Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @(Get-MapArray $it 'licenseKeys')
+    Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @(Get-MapArray $it 'groupKeys')
 }
 
 function Sync-AllEditors {
@@ -1647,7 +2268,173 @@ function Open-SetupConfigFile {
     }
 }
 
+function Update-SetupTenantStatusText {
+    if ($null -eq $script:TenantLicenseStatusText) { return }
+    if (-not $script:TenantInventoryLoaded) {
+        if (-not [string]::IsNullOrWhiteSpace($script:TenantLicenseError)) {
+            $script:TenantLicenseStatusText.Text = ('Could not load tenant licences: {0} Configuration editing still works offline.' -f $script:TenantLicenseError)
+        } else {
+            $script:TenantLicenseStatusText.Text = 'Not connected. Load tenant licences to see Total, Assigned and Available seats from the signed-in tenant.'
+        }
+        return
+    }
+    $rows = @($script:TenantInventory)
+    $assignable = @($rows | Where-Object { $_.Assignable }).Count
+    $exhausted = @($rows | Where-Object { $_.Exhausted }).Count
+    $checked = 0
+    if ($null -ne $script:Model) {
+        foreach ($row in $rows) {
+            if ($null -ne (Get-SetupCatalogLicenseBySku -Model $script:Model -SkuPartNumber ([string]$row.SkuPartNumber))) { $checked++ }
+        }
+    }
+    $who = if (-not [string]::IsNullOrWhiteSpace($script:TenantAccount)) { $script:TenantAccount } else { 'signed-in tenant' }
+    $text = 'Connected as {0} (read-only Organization.Read.All). {1} tenant licence(s), {2} assignable, {3} exhausted; {4} checked in the license catalog.' -f $who, $rows.Count, $assignable, $exhausted, $checked
+    if (-not [string]::IsNullOrWhiteSpace($script:TenantLicenseError)) { $text += (' Last connection error: {0}' -f $script:TenantLicenseError) }
+    $script:TenantLicenseStatusText.Text = $text
+}
+
+function Update-TenantLicenseUi {
+    if ($null -eq $script:TenantLicenseListPanel) { return }
+    $script:SuppressTenantEvents = $true
+    try {
+        $script:TenantLicenseListPanel.Children.Clear()
+        if ($null -ne $script:TenantLicensesButton) {
+            $script:TenantLicensesButton.Content = $(if ($script:TenantInventoryLoaded) { 'Reload tenant licences' } else { 'Load tenant licences' })
+        }
+        Update-SetupTenantStatusText
+        if (-not $script:TenantInventoryLoaded) { return }
+        $rows = @($script:TenantInventory)
+        if ($rows.Count -eq 0) {
+            $empty = New-Object System.Windows.Controls.TextBlock
+            $empty.Text = 'The tenant returned no subscribed licences.'
+            $empty.Foreground = [System.Windows.Media.Brushes]::SlateGray
+            $empty.Margin = New-Object System.Windows.Thickness(0, 6, 0, 6)
+            [void]$script:TenantLicenseListPanel.Children.Add($empty)
+            return
+        }
+        foreach ($row in $rows) {
+            $sku = [string]$row.SkuPartNumber
+            $catalogLicense = $null
+            if ($null -ne $script:Model) { $catalogLicense = Get-SetupCatalogLicenseBySku -Model $script:Model -SkuPartNumber $sku }
+            $line = New-Object System.Windows.Controls.Grid
+            $line.Margin = New-Object System.Windows.Thickness(0, 3, 0, 3)
+            $cols = @(34, 0, 110, 55, 70, 75, 105)
+            foreach ($w in $cols) {
+                $cd = New-Object System.Windows.Controls.ColumnDefinition
+                if ($w -eq 0) { $cd.Width = New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star) }
+                else { $cd.Width = New-Object System.Windows.GridLength([double]$w) }
+                [void]$line.ColumnDefinitions.Add($cd)
+            }
+            $cb = New-Object System.Windows.Controls.CheckBox
+            $cb.Tag = $sku
+            $cb.IsChecked = ($null -ne $catalogLicense)
+            $cb.IsEnabled = [bool]$row.Assignable
+            $cb.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+            $cb.ToolTip = $(if ($row.Assignable) { 'Check to include this tenant licence in the license catalog so departments can select it for onboarding.' } else { 'Not assignable: {0}' -f [string]$row.StatusText })
+            $cb.Add_Checked({ param($sender, $e) Set-SetupTenantLicenseChecked -SkuPartNumber ([string]$sender.Tag) -Checked $true -Box $sender })
+            $cb.Add_Unchecked({ param($sender, $e) Set-SetupTenantLicenseChecked -SkuPartNumber ([string]$sender.Tag) -Checked $false -Box $sender })
+            [System.Windows.Controls.Grid]::SetColumn($cb, 0)
+            [void]$line.Children.Add($cb)
+
+            $nameBlock = New-Object System.Windows.Controls.TextBlock
+            $nameBlock.Text = [string]$row.DisplayName
+            $nameBlock.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+            $nameBlock.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
+            $nameBlock.ToolTip = [string]$row.Detail
+            [System.Windows.Controls.Grid]::SetColumn($nameBlock, 1)
+            [void]$line.Children.Add($nameBlock)
+
+            $skuBlock = New-Object System.Windows.Controls.TextBlock
+            $skuBlock.Text = $sku
+            $skuBlock.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+            [System.Windows.Controls.Grid]::SetColumn($skuBlock, 2)
+            [void]$line.Children.Add($skuBlock)
+
+            $values = @([string]$row.Total, [string]$row.Assigned, [string]$row.Available, [string]$row.StatusText)
+            for ($i = 0; $i -lt $values.Count; $i++) {
+                $tb = New-Object System.Windows.Controls.TextBlock
+                $tb.Text = $values[$i]
+                $tb.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+                if ($i -eq 3) {
+                    if ($row.Exhausted -or -not $row.Assignable) { $tb.Foreground = [System.Windows.Media.Brushes]::Firebrick; $tb.FontWeight = [System.Windows.FontWeights]::SemiBold }
+                    else { $tb.Foreground = [System.Windows.Media.Brushes]::ForestGreen }
+                }
+                [System.Windows.Controls.Grid]::SetColumn($tb, (3 + $i))
+                [void]$line.Children.Add($tb)
+            }
+            [void]$script:TenantLicenseListPanel.Children.Add($line)
+        }
+    } finally {
+        $script:SuppressTenantEvents = $false
+    }
+}
+
+function Set-SetupTenantLicenseChecked {
+    param([string]$SkuPartNumber, [bool]$Checked, $Box)
+    if ($script:SuppressTenantEvents -or $null -eq $script:Model) { return }
+    $row = Find-SetupTenantRow -Inventory $script:TenantInventory -SkuPartNumber $SkuPartNumber
+    if ($null -eq $row) { return }
+    if (-not [bool]$row.Assignable) {
+        if ($null -ne $Box) { $script:SuppressTenantEvents = $true; try { $Box.IsChecked = $false } finally { $script:SuppressTenantEvents = $false } }
+        Set-Status ('License {0} cannot be used for onboarding: {1}' -f $SkuPartNumber, [string]$row.StatusText)
+        return
+    }
+    if ($Checked) {
+        $key = Add-SetupCatalogLicenseForTenantSku -Model $script:Model -SkuPartNumber $SkuPartNumber
+        Update-ListSources
+        if ($key) { Set-Status ('Added {0} ({1}) to the license catalog. Check it in a department to assign it during onboarding.' -f $SkuPartNumber, $key) }
+    } else {
+        $lic = Get-SetupCatalogLicenseBySku -Model $script:Model -SkuPartNumber $SkuPartNumber
+        if ($null -ne $lic) {
+            $key = Get-MapText $lic 'key'
+            $res = Remove-SetupCatalogLicenseByKey -Model $script:Model -Key $key
+            if (-not $res.Removed) {
+                if ($null -ne $Box) { $script:SuppressTenantEvents = $true; try { $Box.IsChecked = $true } finally { $script:SuppressTenantEvents = $false } }
+                Set-Status ([string]$res.Reason)
+                return
+            }
+            Update-ListSources
+            Set-Status ('Removed {0} ({1}) from the license catalog.' -f $SkuPartNumber, $key)
+        } else {
+            Update-ListSources
+        }
+    }
+    Update-SetupTenantStatusText
+}
+
+function Connect-SetupTenantLicenses {
+    if ($null -ne $script:TenantLicensesButton) { $script:TenantLicensesButton.IsEnabled = $false }
+    if ($null -ne $script:TenantLicenseStatusText) { $script:TenantLicenseStatusText.Text = 'Connecting to Microsoft Graph - complete sign-in in the browser window...' }
+    try {
+        $result = Get-SetupTenantLicenseInventory
+        if ([bool]$result.Ok) {
+            $script:TenantInventory = @($result.Licenses)
+            $script:TenantInventoryLoaded = $true
+            $script:TenantAccount = [string]$result.Account
+            $script:TenantLicenseError = ''
+            Set-Status ('Loaded {0} tenant licence(s) from Microsoft Graph.' -f @($script:TenantInventory).Count)
+            Update-ListSources
+            Update-TenantLicenseUi
+        } else {
+            $script:TenantLicenseError = [string]$result.Error
+            Set-Status ('Could not load tenant licences: {0}' -f $script:TenantLicenseError)
+            Update-TenantLicenseUi
+            if (-not $ValidateOnly) {
+                [System.Windows.MessageBox]::Show($script:Window, ('Could not load tenant licences:{0}{0}{1}{0}{0}Configuration editing and saving still work offline.' -f [Environment]::NewLine, $script:TenantLicenseError), 'Tenant licences', 'OK', 'Warning') | Out-Null
+            }
+        }
+    } catch {
+        $script:TenantLicenseError = [string]$_.Exception.Message
+        Set-Status ('Could not load tenant licences: {0}' -f $script:TenantLicenseError)
+        Update-TenantLicenseUi
+    } finally {
+        if ($null -ne $script:TenantLicensesButton) { $script:TenantLicensesButton.IsEnabled = $true }
+    }
+}
+
 # ---- Event handlers -------------------------------------------------------------------------------
+Initialize-CountryCombos
+$script:TenantLicensesButton.Add_Click({ Connect-SetupTenantLicenses })
 $script:FormatList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-FormatEditor } })
 $script:UsageList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-UsageEditor } })
 $script:LocationList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-LocationEditor } })
@@ -1688,12 +2475,12 @@ $script:FormatRemoveButton.Add_Click({
 $script:UsageAddButton.Add_Click({
         Sync-UsageEditor
         $items = @($script:Model['usageLocations'])
-        $items += [ordered]@{ code = 'XX'; name = 'New usage location'; default = $false }
+        $items += [ordered]@{ code = ''; name = ''; default = $false }
         $script:Model['usageLocations'] = @($items)
         Update-ListSources
         $script:UsageList.SelectedIndex = $items.Count - 1
         Load-UsageEditor
-        Set-Status 'Usage location added.'
+        Set-Status 'Usage location added. Select a country in the searchable list and choose Update selected.'
     })
 $script:UsageUpdateButton.Add_Click({
         $idx = [int]$script:UsageList.SelectedIndex
@@ -1751,6 +2538,7 @@ $script:LicenseAddButton.Add_Click({
         Update-ListSources
         $script:LicenseList.SelectedIndex = $items.Count - 1
         Load-LicenseEditor
+        Update-TenantLicenseUi
         Set-Status 'License added.'
     })
 $script:LicenseUpdateButton.Add_Click({
@@ -1758,6 +2546,7 @@ $script:LicenseUpdateButton.Add_Click({
         Sync-LicenseEditor
         Update-ListSources
         if ($idx -ge 0) { $script:LicenseList.SelectedIndex = $idx; Load-LicenseEditor }
+        Update-TenantLicenseUi
         Set-Status 'License updated.'
     })
 $script:LicenseRemoveButton.Add_Click({
@@ -1769,6 +2558,7 @@ $script:LicenseRemoveButton.Add_Click({
         Update-ListSources
         $script:LicenseList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-LicenseEditor
+        Update-TenantLicenseUi
         Set-Status 'License removed.'
     })
 

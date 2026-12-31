@@ -5,6 +5,27 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-31
+
+### Added
+- **Live tenant licence inventory in `setup.ps1`:** the **Licenses and groups** tab now has a **Load tenant licences** button that connects interactively with the least-privilege read-only `Organization.Read.All` scope (no credentials or tokens are stored). It reads `/subscribedSkus?$select=id,skuId,skuPartNumber,appliesTo,consumedUnits,capabilityStatus,prepaidUnits` with `@odata.nextLink` paging through the setup-local `Invoke-OnboardGraphRequest` wrapper with transient retry, aggregates records by SKU part number, and lists each licence with SKU part number, **Total** (`prepaidUnits.enabled`), **Assigned** (`consumedUnits`), **Available** and status. Disabled/suspended, non-user (`appliesTo` without `User`) and SKU-id-less rows are marked not assignable; assignable pools with zero Available seats are flagged **Exhausted** in red. If sign-in is cancelled or Graph is unavailable, the error is shown and offline editing, validation and saving still work. `-ValidateOnly` never connects to Graph.
+- **Tenant licence checkboxes drive the configuration catalog and onboarding assignment:** checking a row adds a catalog entry (`key`, `displayName`, `skuPartNumber`, empty `disabledPlans`) with a unique generated key; the entry becomes selectable as a department default licence and is therefore available for onboarding licence assignment. Unchecking removes the catalog entry only when no department `licenseKeys` references it; otherwise the checkbox is restored and the referencing department is reported. The status line summarises connected account, tenant/assignable/exhausted licence counts and how many tenant rows are checked.
+- **Searchable country pickers:** organization `defaultUsageLocation`, each location's `usageLocation` and the usage-location catalog editor now use editable WPF ComboBoxes backed by an embedded ASCII ISO 3166-1 alpha-2 list (249 codes and English names). Typing filters the list by country name/code tokens, selecting or leaving the field resolves to the canonical two-letter code and name, and saving writes the code for default/location values and code plus canonical name for usage locations. Existing custom two-letter codes not in the list are preserved, and blank/unknown values are left for validation to report.
+- **Department default licence and group checkbox lists:** the plain multi-select ListBoxes are replaced by scrollable checkbox panels built from the license and group catalogs. Licences and groups can be checked individually without Ctrl-click; when tenant inventory is loaded each licence shows seat availability and exhausted pools are flagged. Department add/update/remove and catalog changes rebuild the panels while preserving in-progress checks.
+
+### Changed
+- **List refreshes preserve defaults and selections:** `Update-ListSources` captures the selected default department, default location, department default location, list editor selections and checked department licence/group keys before rebuilding ItemsSources/checkbox panels and restores them afterwards. Editing a catalog no longer blanks saved `defaults.departmentId` or `defaults.locationId`.
+- **Version:** bumped to `1.5.0` (release date 2026-12-31) in `VERSION`, `$script:ToolVersion`, `$script:ReleaseDate`, header badge, About text, `.NOTES`, README, CHANGELOG and tests. Help/About text describes tenant licence loading and the searchable country/checkbox editor controls.
+
+### Fixed
+- **Organization names such as `Chris Munn's Labs` saved intact:** organization display name and company name text boxes now explicitly set `MaxLength="0"` (no limit) and the save path copies the exact textbox text without trimming or truncation before serializing JSON. Regression coverage confirms the apostrophe and trailing text round-trip through the editor model to JSON.
+- **Departments default pickers no longer drop selections after list edits:** replacing the ListBoxes with checkbox panels and restoring captured selections fixes blanked default department/location values and keeps multi-key department defaults when catalog lists refresh.
+
+### Tests
+- Added 6 tests to `tests/Setup.Tests.ps1` (now 17 tests) covering the 249-country dataset and search/resolution helpers, `ConvertFrom-SetupSubscribedSkus` aggregation and exhausted/not-assignable flagging, tenant catalog add/remove/reference protection and annotated department options, the read-only `Organization.Read.All` Graph wrapper and paging, exact organization-name JSON round-trip, and searchable country/checkbox/selection-restoration structure.
+- Updated release version assertions in `tests/Common.ps1`, `tests/V12Features.Tests.ps1` and `tests/Restore.Tests.ps1` for 1.5.0.
+- Full Pester suite: **329 passed, 0 failed, 0 skipped** across 9 test files. Validated under both PowerShell 7.7.1 and Windows PowerShell 5.1 with the setup UI harness and GUI smoke harness.
+
 ## [1.4.0] - 2026-12-30
 
 ### Added

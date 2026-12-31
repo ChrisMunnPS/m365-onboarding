@@ -199,3 +199,184 @@ Describe 'v1.4.0 main window layout and result dialog copy action' {
         $script:MainText | Should -Match "Show-OnboardTextDialog -Title 'Access restored - review warnings'"
     }
 }
+
+Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+        $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+        $script:SetupPath = Join-Path $script:RepoRoot 'setup.ps1'
+        $script:SetupText = [System.IO.File]::ReadAllText($script:SetupPath)
+
+        function Import-SetupFunctions {
+            param([string[]]$Names)
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:SetupPath, [ref]$tokens, [ref]$errors)
+            foreach ($name in $Names) {
+                $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+                if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+            }
+        }
+
+        function Import-SetupCountryData {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:SetupPath, [ref]$tokens, [ref]$errors)
+            foreach ($variable in @('$script:CountryData', '$script:Countries')) {
+                $node = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq $variable }, $true) | Select-Object -First 1
+                if (-not $node) { throw ('Could not find {0} in setup.ps1.' -f $variable) }
+                Invoke-Expression $node.Extent.Text
+            }
+        }
+    }
+
+    It 'embeds the full ISO 3166-1 country list with searchable resolution helpers' {
+        Import-SetupCountryData
+        . Import-SetupFunctions -Names @('Get-CountryByCode', 'Find-CountryMatches', 'Resolve-CountryCode', 'Get-CountryLabel')
+        @($script:CountryData).Count | Should -Be 249
+        @($script:Countries | ForEach-Object { $_.Code } | Select-Object -Unique).Count | Should -Be 249
+        foreach ($c in @($script:Countries)) {
+            $c.Code | Should -Match '^[A-Z]{2}$'
+            $c.Label | Should -Be ('{0} - {1}' -f $c.Code, $c.Name)
+        }
+        (Get-CountryByCode -Code 'gb').Name | Should -Be 'United Kingdom'
+        (Resolve-CountryCode -Text 'United Kingdom') | Should -Be 'GB'
+        (Resolve-CountryCode -Text 'GB - United Kingdom') | Should -Be 'GB'
+        (Resolve-CountryCode -Text 'France') | Should -Be 'FR'
+        (Resolve-CountryCode -Text 'zz') | Should -Be 'ZZ'
+        (Resolve-CountryCode -Text 'Atlantis') | Should -Be 'Atlantis'
+        (@(Find-CountryMatches -Query 'united k').Code -join ',') | Should -Be 'GB'
+        (@(Find-CountryMatches -Query 'GB').Code -join ',') | Should -Be 'GB'
+        @(Find-CountryMatches -Query '').Count | Should -Be 249
+        @(Find-CountryMatches -Query 'uni').Count | Should -BeGreaterThan 1
+        (Get-CountryLabel -Code 'US') | Should -Be 'US - United States'
+    }
+
+    It 'aggregates subscribed SKUs into Total, Assigned and Available rows and flags exhausted pools' {
+        . Import-SetupFunctions -Names @('ConvertFrom-SetupSubscribedSkus')
+        $raw = @(
+            [pscustomobject]@{ skuId = 'sku-e3-a'; skuPartNumber = 'SPE_E3'; consumedUnits = 5; capabilityStatus = 'Enabled'; appliesTo = @('User'); prepaidUnits = [pscustomobject]@{ enabled = 5 } },
+            [pscustomobject]@{ skuId = 'sku-e3-b'; skuPartNumber = 'spe_e3'; consumedUnits = 2; capabilityStatus = 'Enabled'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 5 } },
+            [pscustomobject]@{ skuId = 'sku-e5'; skuPartNumber = 'SPE_E5'; consumedUnits = 4; capabilityStatus = 'Enabled'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 10 } },
+            [pscustomobject]@{ skuId = 'sku-susp'; skuPartNumber = 'OLD_SKU'; consumedUnits = 0; capabilityStatus = 'Suspended'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 3 } },
+            [pscustomobject]@{ skuId = 'sku-grp'; skuPartNumber = 'GROUP_SKU'; consumedUnits = 0; capabilityStatus = 'Enabled'; appliesTo = 'Group'; prepaidUnits = [pscustomobject]@{ enabled = 2 } }
+        )
+        $rows = @(ConvertFrom-SetupSubscribedSkus -Skus $raw)
+        @($rows).Count | Should -Be 4
+        $e3 = @($rows | Where-Object { $_.SkuPartNumber -eq 'SPE_E3' })[0]
+        $e3.Total | Should -Be 10
+        $e3.Assigned | Should -Be 7
+        $e3.Available | Should -Be 3
+        $e3.Exhausted | Should -BeFalse
+        $e3.Assignable | Should -BeTrue
+        @($e3.SkuIds).Count | Should -Be 2
+        $e3.StatusText | Should -Be 'Available'
+
+        $e5 = @($rows | Where-Object { $_.SkuPartNumber -eq 'SPE_E5' })[0]
+        $e5.Total | Should -Be 10
+        $e5.Assigned | Should -Be 4
+        $e5.Available | Should -Be 6
+        $e5.Exhausted | Should -BeFalse
+
+        $susp = @($rows | Where-Object { $_.SkuPartNumber -eq 'OLD_SKU' })[0]
+        $susp.Total | Should -Be 0
+        $susp.Assignable | Should -BeFalse
+        $susp.Exhausted | Should -BeFalse
+        $susp.StatusText | Should -Be 'Not enabled'
+
+        $grp = @($rows | Where-Object { $_.SkuPartNumber -eq 'GROUP_SKU' })[0]
+        $grp.Assignable | Should -BeFalse
+        $grp.StatusText | Should -Be 'Not for users'
+
+        $zero = @(ConvertFrom-SetupSubscribedSkus -Skus @([pscustomobject]@{ skuId = 'z'; skuPartNumber = 'ZERO_SKU'; consumedUnits = 0; capabilityStatus = 'Enabled'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 0 } }))[0]
+        $zero.Total | Should -Be 0
+        $zero.Available | Should -Be 0
+        $zero.Exhausted | Should -BeTrue
+        $zero.StatusText | Should -Be 'Exhausted'
+    }
+
+    It 'adds, annotates and removes catalog licences from tenant inventory without breaking department defaults' {
+        . Import-SetupFunctions -Names @('ConvertTo-OrderedData', 'Get-MapValue', 'Get-MapText', 'Get-MapArray', 'Find-SetupTenantRow', 'ConvertFrom-SetupSubscribedSkus', 'Add-SetupCatalogLicenseForTenantSku', 'Remove-SetupCatalogLicenseByKey', 'Get-SetupCatalogLicenseBySku', 'Get-SetupDepartmentLicenseOptions')
+        $model = ConvertTo-OrderedData ('{"licenses":[{"key":"m365-e3","displayName":"Microsoft 365 E3","skuPartNumber":"SPE_E3","disabledPlans":[]}],"departments":[{"id":"it","licenseKeys":["m365-e3"]}]}' | ConvertFrom-Json)
+        $inventory = @(ConvertFrom-SetupSubscribedSkus -Skus @(
+                [pscustomobject]@{ skuId = 'sku-e3'; skuPartNumber = 'SPE_E3'; consumedUnits = 5; capabilityStatus = 'Enabled'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 5 } },
+                [pscustomobject]@{ skuId = 'sku-e5'; skuPartNumber = 'SPE_E5'; consumedUnits = 4; capabilityStatus = 'Enabled'; appliesTo = 'User'; prepaidUnits = [pscustomobject]@{ enabled = 10 } }
+            ))
+
+        (Get-SetupCatalogLicenseBySku -Model $model -SkuPartNumber 'spe_e3')['key'] | Should -Be 'm365-e3'
+        (Add-SetupCatalogLicenseForTenantSku -Model $model -SkuPartNumber 'spe_e3') | Should -Be 'm365-e3'
+        @($model['licenses']).Count | Should -Be 1
+        (Add-SetupCatalogLicenseForTenantSku -Model $model -SkuPartNumber 'SPE_E5') | Should -Be 'spe_e5'
+        (Add-SetupCatalogLicenseForTenantSku -Model $model -SkuPartNumber 'SPE_E5') | Should -Be 'spe_e5'
+        (Add-SetupCatalogLicenseForTenantSku -Model $model -SkuPartNumber 'TEAMS_EXPLORATORY') | Should -Be 'teams_exploratory'
+        @($model['licenses']).Count | Should -Be 3
+
+        $options = @(Get-SetupDepartmentLicenseOptions -Model $model -Inventory $inventory)
+        $e3Opt = @($options | Where-Object { $_.Key -eq 'm365-e3' })[0]
+        $e3Opt.Exhausted | Should -BeTrue
+        $e3Opt.Label | Should -Match 'EXHAUSTED \(0/5 available\)'
+        $e5Opt = @($options | Where-Object { $_.Key -eq 'spe_e5' })[0]
+        $e5Opt.Exhausted | Should -BeFalse
+        $e5Opt.Label | Should -Match '6/10 available'
+        $teamsOpt = @($options | Where-Object { $_.Key -eq 'teams_exploratory' })[0]
+        $teamsOpt.Label | Should -Match 'not in tenant'
+
+        $blocked = Remove-SetupCatalogLicenseByKey -Model $model -Key 'm365-e3'
+        $blocked.Removed | Should -BeFalse
+        $blocked.Reason | Should -Match 'department "it"'
+        (Get-SetupCatalogLicenseBySku -Model $model -SkuPartNumber 'SPE_E3') | Should -Not -BeNullOrEmpty
+        (Remove-SetupCatalogLicenseByKey -Model $model -Key 'spe_e5').Removed | Should -BeTrue
+        (Get-SetupCatalogLicenseBySku -Model $model -SkuPartNumber 'SPE_E5') | Should -BeNullOrEmpty
+        (Remove-SetupCatalogLicenseByKey -Model $model -Key 'missing').Removed | Should -BeFalse
+    }
+
+    It 'reads tenant licences through the setup Graph wrapper with read-only Organization.Read.All and paging' {
+        $script:SetupText | Should -Match "'Organization\.Read\.All'"
+        $script:SetupText | Should -Not -Match 'ReadWrite\.All'
+        $script:SetupText | Should -Match ([regex]::Escape('/subscribedSkus?$select=id,skuId,skuPartNumber,appliesTo,consumedUnits,capabilityStatus,prepaidUnits'))
+        @([regex]::Matches($script:SetupText, 'Invoke-MgGraphRequest')).Count | Should -Be 1
+        $script:SetupText | Should -Match 'function Invoke-OnboardGraphRequest'
+        $script:SetupText | Should -Match 'function Get-SetupTenantLicenseInventory'
+
+        . Import-SetupFunctions -Names @('Get-SetupGraphCollection')
+        $script:RequestedUris = @()
+        function Invoke-OnboardGraphRequest {
+            param([string]$Method, [string]$Uri, [string]$OutputType)
+            $script:RequestedUris += $Uri
+            if ($Uri -like '*page=2*') {
+                return [pscustomobject]@{ value = @([pscustomobject]@{ skuPartNumber = 'B' }); '@odata.nextLink' = $null }
+            }
+            return [pscustomobject]@{ value = @([pscustomobject]@{ skuPartNumber = 'A' }); '@odata.nextLink' = 'https://graph.microsoft.com/v1.0/subscribedSkus?page=2' }
+        }
+        $all = @(Get-SetupGraphCollection -Uri '/subscribedSkus')
+        @($all).Count | Should -Be 2
+        @($all | ForEach-Object { $_.skuPartNumber }) -join ',' | Should -Be 'A,B'
+        @($script:RequestedUris).Count | Should -Be 2
+        $script:RequestedUris[0] | Should -Be '/subscribedSkus'
+        $script:RequestedUris[1] | Should -Be 'https://graph.microsoft.com/v1.0/subscribedSkus?page=2'
+    }
+
+    It 'keeps organization names with apostrophes and trailing text exact through JSON round-trip' {
+        . Import-SetupFunctions -Names @('ConvertTo-OrderedData', 'Get-JsonFromModel')
+        $json = '{"organization":{"displayName":"Chris Munn''s Labs","companyName":"Chris Munn''s Labs"}}'
+        $script:Model = ConvertTo-OrderedData ($json | ConvertFrom-Json)
+        $out = Get-JsonFromModel | ConvertFrom-Json
+        $out.organization.displayName | Should -Be "Chris Munn's Labs"
+        $out.organization.companyName | Should -Be "Chris Munn's Labs"
+        $script:SetupText | Should -Match '<TextBox x:Name="OrgDisplayName"[^>]*MaxLength="0"'
+        $script:SetupText | Should -Match '<TextBox x:Name="OrgCompanyName"[^>]*MaxLength="0"'
+    }
+
+    It 'uses searchable country pickers and checkbox panels with selection-preserving list refreshes' {
+        $script:SetupText | Should -Match '<ComboBox x:Name="OrgDefaultUsageLocation"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Match '<ComboBox x:Name="LocUsageInput"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Match '<ComboBox x:Name="UsageCountryCombo"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Not -Match 'UsageCodeInput|UsageNameInput'
+        $script:SetupText | Should -Match '<StackPanel x:Name="DeptLicenseKeysPanel"'
+        $script:SetupText | Should -Match '<StackPanel x:Name="DeptGroupKeysPanel"'
+        $script:SetupText | Should -Not -Match 'DeptLicenseKeysList|DeptGroupKeysList'
+        $script:SetupText | Should -Match '\$prevDeptId = \[string\]\$script:DefaultsDepartmentCombo\.SelectedValue'
+        $script:SetupText | Should -Match '\$script:DefaultsDepartmentCombo\.SelectedValue = \$prevDeptId'
+        $script:SetupText | Should -Match '\$script:DeptLicenseKeysPanel\.Children\.Clear\(\)'
+    }
+}
