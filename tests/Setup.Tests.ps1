@@ -200,7 +200,7 @@ Describe 'v1.4.0 main window layout and result dialog copy action' {
     }
 }
 
-Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
+Describe 'v1.5.x setup.ps1 country search, tenant licences and defaults' {
     BeforeAll {
         . (Join-Path $PSScriptRoot 'Common.ps1')
         $script:RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -230,14 +230,15 @@ Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
         }
     }
 
-    It 'embeds the full ISO 3166-1 country list with searchable resolution helpers' {
+    It 'embeds the full ISO 3166-1 country list with searchable resolution and language helpers' {
         Import-SetupCountryData
-        . Import-SetupFunctions -Names @('Get-CountryByCode', 'Find-CountryMatches', 'Resolve-CountryCode', 'Get-CountryLabel')
+        . Import-SetupFunctions -Names @('Get-CountryByCode', 'Find-CountryMatches', 'Resolve-CountryCode', 'Get-CountryLabel', 'Get-CountryLanguage')
         @($script:CountryData).Count | Should -Be 249
         @($script:Countries | ForEach-Object { $_.Code } | Select-Object -Unique).Count | Should -Be 249
         foreach ($c in @($script:Countries)) {
             $c.Code | Should -Match '^[A-Z]{2}$'
             $c.Label | Should -Be ('{0} - {1}' -f $c.Code, $c.Name)
+            $c.Language | Should -Match '^[a-z]{2,3}(-[A-Za-z]{4})?-[A-Z]{2}$'
         }
         (Get-CountryByCode -Code 'gb').Name | Should -Be 'United Kingdom'
         (Resolve-CountryCode -Text 'United Kingdom') | Should -Be 'GB'
@@ -250,6 +251,14 @@ Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
         @(Find-CountryMatches -Query '').Count | Should -Be 249
         @(Find-CountryMatches -Query 'uni').Count | Should -BeGreaterThan 1
         (Get-CountryLabel -Code 'US') | Should -Be 'US - United States'
+        (Get-CountryLanguage -Code 'GB') | Should -Be 'en-GB'
+        (Get-CountryLanguage -Code 'US') | Should -Be 'en-US'
+        (Get-CountryLanguage -Code 'FR') | Should -Be 'fr-FR'
+        (Get-CountryLanguage -Code 'DE') | Should -Be 'de-DE'
+        (Get-CountryLanguage -Code 'CA') | Should -Be 'en-CA'
+        (Get-CountryLanguage -Code 'JP') | Should -Be 'ja-JP'
+        (Get-CountryLanguage -Code 'BR') | Should -Be 'pt-BR'
+        (Get-CountryLanguage -Code 'ZZ') | Should -Be ''
     }
 
     It 'aggregates subscribed SKUs into Total, Assigned and Available rows and flags exhausted pools' {
@@ -368,9 +377,9 @@ Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
     }
 
     It 'uses searchable country pickers and checkbox panels with selection-preserving list refreshes' {
-        $script:SetupText | Should -Match '<ComboBox x:Name="OrgDefaultUsageLocation"[^>]*IsEditable="True"'
-        $script:SetupText | Should -Match '<ComboBox x:Name="LocUsageInput"[^>]*IsEditable="True"'
-        $script:SetupText | Should -Match '<ComboBox x:Name="UsageCountryCombo"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Match '<ComboBox x:Name="OrgDefaultUsageLocation"[^>]*DisplayMemberPath="Label"[^>]*SelectedValuePath="Code"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Match '<ComboBox x:Name="LocUsageInput"[^>]*DisplayMemberPath="Label"[^>]*SelectedValuePath="Code"[^>]*IsEditable="True"'
+        $script:SetupText | Should -Match '<ComboBox x:Name="UsageCountryCombo"[^>]*DisplayMemberPath="Label"[^>]*SelectedValuePath="Code"[^>]*IsEditable="True"'
         $script:SetupText | Should -Not -Match 'UsageCodeInput|UsageNameInput'
         $script:SetupText | Should -Match '<StackPanel x:Name="DeptLicenseKeysPanel"'
         $script:SetupText | Should -Match '<StackPanel x:Name="DeptGroupKeysPanel"'
@@ -378,5 +387,37 @@ Describe 'v1.5.0 setup.ps1 country search, tenant licences and defaults' {
         $script:SetupText | Should -Match '\$prevDeptId = \[string\]\$script:DefaultsDepartmentCombo\.SelectedValue'
         $script:SetupText | Should -Match '\$script:DefaultsDepartmentCombo\.SelectedValue = \$prevDeptId'
         $script:SetupText | Should -Match '\$script:DeptLicenseKeysPanel\.Children\.Clear\(\)'
+    }
+
+    It 'updates the default and location language when a country is selected' {
+        $script:SetupText | Should -Match 'function Get-CountryLanguage'
+        $script:SetupText | Should -Match 'function Set-CountryLanguageTarget'
+        $script:SetupText | Should -Match '\$target\.Text = \$language'
+        $script:SetupText | Should -Match 'Initialize-CountryCombo -Combo \$script:OrgDefaultUsageLocation -LanguageTarget \$script:OrgDefaultLanguage'
+        $script:SetupText | Should -Match 'Initialize-CountryCombo -Combo \$script:LocUsageInput -LanguageTarget \$script:LocLanguageInput'
+        $script:SetupText | Should -Match 'Set-CountryLanguageTarget -Combo \$sender -Code \$selectedCode'
+        $script:SetupText | Should -Match 'Set-CountryLanguageTarget -Combo \$sender -Code \$changedCode'
+        $script:SetupText | Should -Match 'if \(\[string\]\$c\.Code -ine \$oldCode\) \{ \$changedCode = \[string\]\$c\.Code \}'
+
+        Import-SetupCountryData
+        . Import-SetupFunctions -Names @('Get-CountryByCode', 'Get-CountryLanguage')
+        (Get-CountryLanguage -Code 'GB') | Should -Be 'en-GB'
+        (Get-CountryLanguage -Code 'AU') | Should -Be 'en-AU'
+        (Get-CountryLanguage -Code 'CA') | Should -Be 'en-CA'
+        (Get-CountryLanguage -Code 'IE') | Should -Be 'en-IE'
+        (Get-CountryLanguage -Code 'NZ') | Should -Be 'en-NZ'
+    }
+
+    It 'sizes editor buttons to their content instead of fixed widths' {
+        $buttons = @([regex]::Matches($script:SetupText, '<Button\b[^>]*>'))
+        $buttons.Count | Should -Be 27
+        foreach ($b in $buttons) {
+            $tag = $b.Value
+            $tag | Should -Not -Match '\sWidth="'
+            $tag | Should -Match '\sMinWidth="\d+"'
+        }
+        $script:SetupText | Should -Match '<Button x:Name="TenantLicensesButton" Content="Load tenant licences"[^>]*MinWidth="170"'
+        $script:SetupText | Should -Match '<Button x:Name="DeptUpdateButton" Content="Apply changes to selected department"[^>]*MinWidth="250"'
+        $script:SetupText | Should -Match '<Button Grid\.Column="2" x:Name="FooterSaveButton" Content="Save configuration"[^>]*MinWidth="160"'
     }
 }

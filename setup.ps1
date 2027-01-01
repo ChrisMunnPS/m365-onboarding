@@ -272,10 +272,10 @@ $mainXaml = @'
           <TextBlock x:Name="ConfigPathText" Text="Configuration: onboarding.config.json" Foreground="#A9C1D9" FontSize="11.5" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="LoadButton" Content="Load..." Style="{StaticResource Btn}" Width="86" Margin="0,0,6,0"/>
-          <Button x:Name="SaveButton" Content="Save" Style="{StaticResource BtnPrimary}" Width="82" Margin="0,0,6,0"/>
-          <Button x:Name="SaveAsButton" Content="Save as..." Style="{StaticResource Btn}" Width="92" Margin="0,0,6,0"/>
-          <Button x:Name="ValidateButton" Content="Validate" Style="{StaticResource Btn}" Width="86"/>
+          <Button x:Name="LoadButton" Content="Load..." Style="{StaticResource Btn}" MinWidth="86" Margin="0,0,6,0"/>
+          <Button x:Name="SaveButton" Content="Save" Style="{StaticResource BtnPrimary}" MinWidth="82" Margin="0,0,6,0"/>
+          <Button x:Name="SaveAsButton" Content="Save as..." Style="{StaticResource Btn}" MinWidth="92" Margin="0,0,6,0"/>
+          <Button x:Name="ValidateButton" Content="Validate" Style="{StaticResource Btn}" MinWidth="86"/>
         </StackPanel>
       </Grid>
     </Border>
@@ -313,7 +313,7 @@ $mainXaml = @'
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                       <TextBlock Text="Default usage location (country)" Style="{StaticResource Label}"/>
-                      <ComboBox x:Name="OrgDefaultUsageLocation" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
+                      <ComboBox x:Name="OrgDefaultUsageLocation" Style="{StaticResource Combo}" DisplayMemberPath="Label" SelectedValuePath="Code" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
                     </StackPanel>
                   </Grid>
                   <Grid>
@@ -492,9 +492,9 @@ $mainXaml = @'
                   <TextBox x:Name="FormatLabelInput" Style="{StaticResource Tb}"/>
                   <CheckBox x:Name="FormatEnabledCheck" Content="Enabled" Style="{StaticResource Chk}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="FormatAddButton" Content="Add" Style="{StaticResource Btn}" Width="76" Margin="0,0,6,0"/>
-                    <Button x:Name="FormatUpdateButton" Content="Update selected" Style="{StaticResource Btn}" Width="126" Margin="0,0,6,0"/>
-                    <Button x:Name="FormatRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="82"/>
+                    <Button x:Name="FormatAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="76" Margin="0,0,6,0"/>
+                    <Button x:Name="FormatUpdateButton" Content="Update selected" Style="{StaticResource Btn}" MinWidth="126" Margin="0,0,6,0"/>
+                    <Button x:Name="FormatRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="82"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -517,13 +517,13 @@ $mainXaml = @'
                   <TextBlock Text="Usage locations" Style="{StaticResource Head}"/>
                   <ListBox x:Name="UsageList" Style="{StaticResource ListBoxStyle}" Height="120"/>
                   <TextBlock Text="Country / usage location" Style="{StaticResource Label}"/>
-                  <ComboBox x:Name="UsageCountryCombo" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
+                  <ComboBox x:Name="UsageCountryCombo" Style="{StaticResource Combo}" DisplayMemberPath="Label" SelectedValuePath="Code" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
                   <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0" Text="Type a country name or ISO code (for example GB or United Kingdom) to search the list. Custom two-letter codes already in the file are preserved."/>
                   <CheckBox x:Name="UsageDefaultCheck" Content="Default usage location" Style="{StaticResource Chk}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="UsageAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
-                    <Button x:Name="UsageUpdateButton" Content="Update selected" Style="{StaticResource Btn}" Width="120" Margin="0,0,6,0"/>
-                    <Button x:Name="UsageRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="76"/>
+                    <Button x:Name="UsageAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="70" Margin="0,0,6,0"/>
+                    <Button x:Name="UsageUpdateButton" Content="Update selected" Style="{StaticResource Btn}" MinWidth="120" Margin="0,0,6,0"/>
+                    <Button x:Name="UsageRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="76"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -558,7 +558,7 @@ $mainXaml = @'
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
                       <TextBlock Text="Usage location (country)" Style="{StaticResource Label}"/>
-                      <ComboBox x:Name="LocUsageInput" Style="{StaticResource Combo}" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
+                      <ComboBox x:Name="LocUsageInput" Style="{StaticResource Combo}" DisplayMemberPath="Label" SelectedValuePath="Code" IsEditable="True" IsTextSearchEnabled="False" StaysOpenOnEdit="True"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                       <TextBlock Text="Office" Style="{StaticResource Label}"/>
@@ -603,9 +603,9 @@ $mainXaml = @'
                   <TextBlock Text="Phone" Style="{StaticResource Label}"/>
                   <TextBox x:Name="LocPhoneInput" Style="{StaticResource Tb}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="LocationAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
-                    <Button x:Name="LocationUpdateButton" Content="Update selected" Style="{StaticResource Btn}" Width="120" Margin="0,0,6,0"/>
-                    <Button x:Name="LocationRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="76"/>
+                    <Button x:Name="LocationAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="70" Margin="0,0,6,0"/>
+                    <Button x:Name="LocationUpdateButton" Content="Update selected" Style="{StaticResource Btn}" MinWidth="120" Margin="0,0,6,0"/>
+                    <Button x:Name="LocationRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="76"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -630,7 +630,7 @@ $mainXaml = @'
               <StackPanel>
                 <Grid>
                   <TextBlock Text="Tenant licenses" Style="{StaticResource Head}"/>
-                  <Button x:Name="TenantLicensesButton" Content="Load tenant licences" Style="{StaticResource Btn}" Width="170" HorizontalAlignment="Right"/>
+                  <Button x:Name="TenantLicensesButton" Content="Load tenant licences" Style="{StaticResource Btn}" MinWidth="170" HorizontalAlignment="Right"/>
                 </Grid>
                 <TextBlock x:Name="TenantLicenseStatusText" Style="{StaticResource Hint}" Text="Not connected. Load tenant licences to see Total, Assigned and Available seats from the signed-in tenant."/>
                 <Grid Margin="0,8,0,2">
@@ -682,9 +682,9 @@ $mainXaml = @'
                   <TextBlock Text="Disabled plans (comma separated)" Style="{StaticResource Label}"/>
                   <TextBox x:Name="LicDisabledPlansInput" Style="{StaticResource Tb}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="LicenseAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
-                    <Button x:Name="LicenseUpdateButton" Content="Update selected" Style="{StaticResource Btn}" Width="120" Margin="0,0,6,0"/>
-                    <Button x:Name="LicenseRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="76"/>
+                    <Button x:Name="LicenseAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="70" Margin="0,0,6,0"/>
+                    <Button x:Name="LicenseUpdateButton" Content="Update selected" Style="{StaticResource Btn}" MinWidth="120" Margin="0,0,6,0"/>
+                    <Button x:Name="LicenseRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="76"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -702,9 +702,9 @@ $mainXaml = @'
                   <TextBlock Text="Object id (optional)" Style="{StaticResource Label}"/>
                   <TextBox x:Name="GrpIdInput" Style="{StaticResource Tb}"/>
                   <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                    <Button x:Name="GroupAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
-                    <Button x:Name="GroupUpdateButton" Content="Update selected" Style="{StaticResource Btn}" Width="120" Margin="0,0,6,0"/>
-                    <Button x:Name="GroupRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="76"/>
+                    <Button x:Name="GroupAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="70" Margin="0,0,6,0"/>
+                    <Button x:Name="GroupUpdateButton" Content="Update selected" Style="{StaticResource Btn}" MinWidth="120" Margin="0,0,6,0"/>
+                    <Button x:Name="GroupRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="76"/>
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -726,8 +726,8 @@ $mainXaml = @'
                 <TextBlock Text="Departments" Style="{StaticResource Head}"/>
                 <ListBox x:Name="DeptList" Style="{StaticResource ListBoxStyle}" Height="420"/>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                  <Button x:Name="DeptAddButton" Content="Add" Style="{StaticResource Btn}" Width="70" Margin="0,0,6,0"/>
-                  <Button x:Name="DeptRemoveButton" Content="Remove" Style="{StaticResource Btn}" Width="76"/>
+                  <Button x:Name="DeptAddButton" Content="Add" Style="{StaticResource Btn}" MinWidth="70" Margin="0,0,6,0"/>
+                  <Button x:Name="DeptRemoveButton" Content="Remove" Style="{StaticResource Btn}" MinWidth="76"/>
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -791,7 +791,7 @@ $mainXaml = @'
                     </Border>
                   </StackPanel>
                 </Grid>
-                <Button x:Name="DeptUpdateButton" Content="Apply changes to selected department" Style="{StaticResource Btn}" Width="250" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                <Button x:Name="DeptUpdateButton" Content="Apply changes to selected department" Style="{StaticResource Btn}" MinWidth="250" HorizontalAlignment="Left" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
           </Grid>
@@ -907,8 +907,8 @@ $mainXaml = @'
             <RowDefinition Height="*"/>
           </Grid.RowDefinitions>
           <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-            <Button x:Name="RefreshPreviewButton" Content="Refresh preview" Style="{StaticResource Btn}" Width="130" Margin="0,0,8,0"/>
-            <Button x:Name="ValidatePreviewButton" Content="Validate JSON" Style="{StaticResource Btn}" Width="120" Margin="0,0,8,0"/>
+            <Button x:Name="RefreshPreviewButton" Content="Refresh preview" Style="{StaticResource Btn}" MinWidth="130" Margin="0,0,8,0"/>
+            <Button x:Name="ValidatePreviewButton" Content="Validate JSON" Style="{StaticResource Btn}" MinWidth="120" Margin="0,0,8,0"/>
             <TextBlock Style="{StaticResource Hint}" Text="Read-only view of the configuration that will be saved. Use Save to write it to disk." VerticalAlignment="Center"/>
           </StackPanel>
           <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#DCE3EB" BorderThickness="1" CornerRadius="8" Padding="6">
@@ -926,8 +926,8 @@ $mainXaml = @'
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <TextBlock Grid.Column="0" Style="{StaticResource Hint}" VerticalAlignment="Center" Text="Changes are kept in this window until Save is selected. The main onboarding tool validates the JSON with -CheckConfig before saving when it is present."/>
-        <Button Grid.Column="1" x:Name="FooterReloadButton" Content="Reload file" Style="{StaticResource Btn}" Width="104" Margin="0,0,8,0"/>
-        <Button Grid.Column="2" x:Name="FooterSaveButton" Content="Save configuration" Style="{StaticResource BtnPrimary}" Width="160"/>
+        <Button Grid.Column="1" x:Name="FooterReloadButton" Content="Reload file" Style="{StaticResource Btn}" MinWidth="104" Margin="0,0,8,0"/>
+        <Button Grid.Column="2" x:Name="FooterSaveButton" Content="Save configuration" Style="{StaticResource BtnPrimary}" MinWidth="160"/>
       </Grid>
     </Border>
   </Grid>
@@ -981,58 +981,66 @@ $script:TenantAccount = ''
 # ISO 3166-1 alpha-2 country/area codes and English names (ASCII, offline).
 # Usage locations in Microsoft 365 are the two-letter country/region codes in this list.
 $script:CountryData = @(
-    'AD|Andorra', 'AE|United Arab Emirates', 'AF|Afghanistan', 'AG|Antigua and Barbuda', 'AI|Anguilla',
-    'AL|Albania', 'AM|Armenia', 'AO|Angola', 'AQ|Antarctica', 'AR|Argentina', 'AS|American Samoa',
-    'AT|Austria', 'AU|Australia', 'AW|Aruba', 'AX|Aland Islands', 'AZ|Azerbaijan', 'BA|Bosnia and Herzegovina',
-    'BB|Barbados', 'BD|Bangladesh', 'BE|Belgium', 'BF|Burkina Faso', 'BG|Bulgaria', 'BH|Bahrain',
-    'BI|Burundi', 'BJ|Benin', 'BL|Saint Barthelemy', 'BM|Bermuda', 'BN|Brunei Darussalam', 'BO|Bolivia',
-    'BQ|Bonaire, Sint Eustatius and Saba', 'BR|Brazil', 'BS|Bahamas', 'BT|Bhutan', 'BV|Bouvet Island',
-    'BW|Botswana', 'BY|Belarus', 'BZ|Belize', 'CA|Canada', 'CC|Cocos (Keeling) Islands',
-    'CD|Congo (Democratic Republic)', 'CF|Central African Republic', 'CG|Congo', 'CH|Switzerland',
-    'CI|Cote d''Ivoire', 'CK|Cook Islands', 'CL|Chile', 'CM|Cameroon', 'CN|China', 'CO|Colombia',
-    'CR|Costa Rica', 'CU|Cuba', 'CV|Cabo Verde', 'CW|Curacao', 'CX|Christmas Island', 'CY|Cyprus',
-    'CZ|Czechia', 'DE|Germany', 'DJ|Djibouti', 'DK|Denmark', 'DM|Dominica', 'DO|Dominican Republic',
-    'DZ|Algeria', 'EC|Ecuador', 'EE|Estonia', 'EG|Egypt', 'EH|Western Sahara', 'ER|Eritrea', 'ES|Spain',
-    'ET|Ethiopia', 'FI|Finland', 'FJ|Fiji', 'FK|Falkland Islands (Malvinas)', 'FM|Micronesia',
-    'FO|Faroe Islands', 'FR|France', 'GA|Gabon', 'GB|United Kingdom', 'GD|Grenada', 'GE|Georgia',
-    'GF|French Guiana', 'GG|Guernsey', 'GH|Ghana', 'GI|Gibraltar', 'GL|Greenland', 'GM|Gambia',
-    'GN|Guinea', 'GP|Guadeloupe', 'GQ|Equatorial Guinea', 'GR|Greece',
-    'GS|South Georgia and the South Sandwich Islands', 'GT|Guatemala', 'GU|Guam', 'GW|Guinea-Bissau',
-    'GY|Guyana', 'HK|Hong Kong', 'HM|Heard Island and McDonald Islands', 'HN|Honduras', 'HR|Croatia',
-    'HT|Haiti', 'HU|Hungary', 'ID|Indonesia', 'IE|Ireland', 'IL|Israel', 'IM|Isle of Man', 'IN|India',
-    'IO|British Indian Ocean Territory', 'IQ|Iraq', 'IR|Iran', 'IS|Iceland', 'IT|Italy', 'JE|Jersey',
-    'JM|Jamaica', 'JO|Jordan', 'JP|Japan', 'KE|Kenya', 'KG|Kyrgyzstan', 'KH|Cambodia', 'KI|Kiribati',
-    'KM|Comoros', 'KN|Saint Kitts and Nevis', 'KP|Korea (Democratic People''s Republic)',
-    'KR|Korea (Republic of)', 'KW|Kuwait', 'KY|Cayman Islands', 'KZ|Kazakhstan',
-    'LA|Lao People''s Democratic Republic', 'LB|Lebanon', 'LC|Saint Lucia', 'LI|Liechtenstein',
-    'LK|Sri Lanka', 'LR|Liberia', 'LS|Lesotho', 'LT|Lithuania', 'LU|Luxembourg', 'LV|Latvia', 'LY|Libya',
-    'MA|Morocco', 'MC|Monaco', 'MD|Moldova', 'ME|Montenegro', 'MF|Saint Martin (French part)',
-    'MG|Madagascar', 'MH|Marshall Islands', 'MK|North Macedonia', 'ML|Mali', 'MM|Myanmar', 'MN|Mongolia',
-    'MO|Macao', 'MP|Northern Mariana Islands', 'MQ|Martinique', 'MR|Mauritania', 'MS|Montserrat',
-    'MT|Malta', 'MU|Mauritius', 'MV|Maldives', 'MW|Malawi', 'MX|Mexico', 'MY|Malaysia', 'MZ|Mozambique',
-    'NA|Namibia', 'NC|New Caledonia', 'NE|Niger', 'NF|Norfolk Island', 'NG|Nigeria', 'NI|Nicaragua',
-    'NL|Netherlands', 'NO|Norway', 'NP|Nepal', 'NR|Nauru', 'NU|Niue', 'NZ|New Zealand', 'OM|Oman',
-    'PA|Panama', 'PE|Peru', 'PF|French Polynesia', 'PG|Papua New Guinea', 'PH|Philippines', 'PK|Pakistan',
-    'PL|Poland', 'PM|Saint Pierre and Miquelon', 'PN|Pitcairn', 'PR|Puerto Rico', 'PS|Palestine, State of',
-    'PT|Portugal', 'PW|Palau', 'PY|Paraguay', 'QA|Qatar', 'RE|Reunion', 'RO|Romania', 'RS|Serbia',
-    'RU|Russian Federation', 'RW|Rwanda', 'SA|Saudi Arabia', 'SB|Solomon Islands', 'SC|Seychelles',
-    'SD|Sudan', 'SE|Sweden', 'SG|Singapore', 'SH|Saint Helena, Ascension and Tristan da Cunha',
-    'SI|Slovenia', 'SJ|Svalbard and Jan Mayen', 'SK|Slovakia', 'SL|Sierra Leone', 'SM|San Marino',
-    'SN|Senegal', 'SO|Somalia', 'SR|Suriname', 'SS|South Sudan', 'ST|Sao Tome and Principe',
-    'SV|El Salvador', 'SX|Sint Maarten (Dutch part)', 'SY|Syrian Arab Republic', 'SZ|Eswatini',
-    'TC|Turks and Caicos Islands', 'TD|Chad', 'TF|French Southern Territories', 'TG|Togo', 'TH|Thailand',
-    'TJ|Tajikistan', 'TK|Tokelau', 'TL|Timor-Leste', 'TM|Turkmenistan', 'TN|Tunisia', 'TO|Tonga',
-    'TR|Turkiye', 'TT|Trinidad and Tobago', 'TV|Tuvalu', 'TW|Taiwan', 'TZ|Tanzania', 'UA|Ukraine',
-    'UG|Uganda', 'UM|United States Minor Outlying Islands', 'US|United States', 'UY|Uruguay',
-    'UZ|Uzbekistan', 'VA|Holy See', 'VC|Saint Vincent and the Grenadines', 'VE|Venezuela',
-    'VG|Virgin Islands (British)', 'VI|Virgin Islands (U.S.)', 'VN|Viet Nam', 'VU|Vanuatu',
-    'WF|Wallis and Futuna', 'WS|Samoa', 'YE|Yemen', 'YT|Mayotte', 'ZA|South Africa', 'ZM|Zambia',
-    'ZW|Zimbabwe'
+    'AD|Andorra|ca-AD', 'AE|United Arab Emirates|ar-AE', 'AF|Afghanistan|fa-AF', 'AG|Antigua and Barbuda|en-AG', 'AI|Anguilla|en-AI',
+    'AL|Albania|sq-AL', 'AM|Armenia|hy-AM', 'AO|Angola|pt-AO', 'AQ|Antarctica|en-US', 'AR|Argentina|es-AR', 'AS|American Samoa|en-AS',
+    'AT|Austria|de-AT', 'AU|Australia|en-AU', 'AW|Aruba|nl-AW', 'AX|Aland Islands|sv-AX', 'AZ|Azerbaijan|az-Latn-AZ', 'BA|Bosnia and Herzegovina|bs-Latn-BA',
+    'BB|Barbados|en-BB', 'BD|Bangladesh|bn-BD', 'BE|Belgium|nl-BE', 'BF|Burkina Faso|fr-BF', 'BG|Bulgaria|bg-BG', 'BH|Bahrain|ar-BH',
+    'BI|Burundi|fr-BI', 'BJ|Benin|fr-BJ', 'BL|Saint Barthelemy|fr-BL', 'BM|Bermuda|en-BM', 'BN|Brunei Darussalam|ms-BN', 'BO|Bolivia|es-BO',
+    'BQ|Bonaire, Sint Eustatius and Saba|nl-BQ', 'BR|Brazil|pt-BR', 'BS|Bahamas|en-BS', 'BT|Bhutan|dz-BT', 'BV|Bouvet Island|nb-NO',
+    'BW|Botswana|en-BW', 'BY|Belarus|be-BY', 'BZ|Belize|en-BZ', 'CA|Canada|en-CA', 'CC|Cocos (Keeling) Islands|en-CC',
+    'CD|Congo (Democratic Republic)|fr-CD', 'CF|Central African Republic|fr-CF', 'CG|Congo|fr-CG', 'CH|Switzerland|de-CH',
+    'CI|Cote d''Ivoire|fr-CI', 'CK|Cook Islands|en-CK', 'CL|Chile|es-CL', 'CM|Cameroon|fr-CM', 'CN|China|zh-CN', 'CO|Colombia|es-CO',
+    'CR|Costa Rica|es-CR', 'CU|Cuba|es-CU', 'CV|Cabo Verde|pt-CV', 'CW|Curacao|nl-CW', 'CX|Christmas Island|en-CX', 'CY|Cyprus|el-CY',
+    'CZ|Czechia|cs-CZ', 'DE|Germany|de-DE', 'DJ|Djibouti|fr-DJ', 'DK|Denmark|da-DK', 'DM|Dominica|en-DM', 'DO|Dominican Republic|es-DO',
+    'DZ|Algeria|ar-DZ', 'EC|Ecuador|es-EC', 'EE|Estonia|et-EE', 'EG|Egypt|ar-EG', 'EH|Western Sahara|ar-MA', 'ER|Eritrea|ti-ER', 'ES|Spain|es-ES',
+    'ET|Ethiopia|am-ET', 'FI|Finland|fi-FI', 'FJ|Fiji|en-FJ', 'FK|Falkland Islands (Malvinas)|en-FK', 'FM|Micronesia|en-FM',
+    'FO|Faroe Islands|fo-FO', 'FR|France|fr-FR', 'GA|Gabon|fr-GA', 'GB|United Kingdom|en-GB', 'GD|Grenada|en-GD', 'GE|Georgia|ka-GE',
+    'GF|French Guiana|fr-GF', 'GG|Guernsey|en-GG', 'GH|Ghana|en-GH', 'GI|Gibraltar|en-GI', 'GL|Greenland|kl-GL', 'GM|Gambia|en-GM',
+    'GN|Guinea|fr-GN', 'GP|Guadeloupe|fr-GP', 'GQ|Equatorial Guinea|es-GQ', 'GR|Greece|el-GR',
+    'GS|South Georgia and the South Sandwich Islands|en-GB', 'GT|Guatemala|es-GT', 'GU|Guam|en-GU', 'GW|Guinea-Bissau|pt-GW',
+    'GY|Guyana|en-GY', 'HK|Hong Kong|zh-HK', 'HM|Heard Island and McDonald Islands|en-AU', 'HN|Honduras|es-HN', 'HR|Croatia|hr-HR',
+    'HT|Haiti|fr-HT', 'HU|Hungary|hu-HU', 'ID|Indonesia|id-ID', 'IE|Ireland|en-IE', 'IL|Israel|he-IL', 'IM|Isle of Man|en-IM', 'IN|India|en-IN',
+    'IO|British Indian Ocean Territory|en-IO', 'IQ|Iraq|ar-IQ', 'IR|Iran|fa-IR', 'IS|Iceland|is-IS', 'IT|Italy|it-IT', 'JE|Jersey|en-JE',
+    'JM|Jamaica|en-JM', 'JO|Jordan|ar-JO', 'JP|Japan|ja-JP', 'KE|Kenya|en-KE', 'KG|Kyrgyzstan|ky-KG', 'KH|Cambodia|km-KH', 'KI|Kiribati|en-KI',
+    'KM|Comoros|fr-KM', 'KN|Saint Kitts and Nevis|en-KN', 'KP|Korea (Democratic People''s Republic)|ko-KP',
+    'KR|Korea (Republic of)|ko-KR', 'KW|Kuwait|ar-KW', 'KY|Cayman Islands|en-KY', 'KZ|Kazakhstan|kk-KZ',
+    'LA|Lao People''s Democratic Republic|lo-LA', 'LB|Lebanon|ar-LB', 'LC|Saint Lucia|en-LC', 'LI|Liechtenstein|de-LI',
+    'LK|Sri Lanka|si-LK', 'LR|Liberia|en-LR', 'LS|Lesotho|en-LS', 'LT|Lithuania|lt-LT', 'LU|Luxembourg|lb-LU', 'LV|Latvia|lv-LV', 'LY|Libya|ar-LY',
+    'MA|Morocco|ar-MA', 'MC|Monaco|fr-MC', 'MD|Moldova|ro-MD', 'ME|Montenegro|sr-Latn-ME', 'MF|Saint Martin (French part)|fr-MF',
+    'MG|Madagascar|mg-MG', 'MH|Marshall Islands|en-MH', 'MK|North Macedonia|mk-MK', 'ML|Mali|fr-ML', 'MM|Myanmar|my-MM', 'MN|Mongolia|mn-MN',
+    'MO|Macao|zh-MO', 'MP|Northern Mariana Islands|en-MP', 'MQ|Martinique|fr-MQ', 'MR|Mauritania|ar-MR', 'MS|Montserrat|en-MS',
+    'MT|Malta|mt-MT', 'MU|Mauritius|en-MU', 'MV|Maldives|dv-MV', 'MW|Malawi|en-MW', 'MX|Mexico|es-MX', 'MY|Malaysia|ms-MY', 'MZ|Mozambique|pt-MZ',
+    'NA|Namibia|en-NA', 'NC|New Caledonia|fr-NC', 'NE|Niger|fr-NE', 'NF|Norfolk Island|en-NF', 'NG|Nigeria|en-NG', 'NI|Nicaragua|es-NI',
+    'NL|Netherlands|nl-NL', 'NO|Norway|nb-NO', 'NP|Nepal|ne-NP', 'NR|Nauru|en-NR', 'NU|Niue|en-NU', 'NZ|New Zealand|en-NZ', 'OM|Oman|ar-OM',
+    'PA|Panama|es-PA', 'PE|Peru|es-PE', 'PF|French Polynesia|fr-PF', 'PG|Papua New Guinea|en-PG', 'PH|Philippines|en-PH', 'PK|Pakistan|ur-PK',
+    'PL|Poland|pl-PL', 'PM|Saint Pierre and Miquelon|fr-PM', 'PN|Pitcairn|en-PN', 'PR|Puerto Rico|es-PR', 'PS|Palestine, State of|ar-PS',
+    'PT|Portugal|pt-PT', 'PW|Palau|en-PW', 'PY|Paraguay|es-PY', 'QA|Qatar|ar-QA', 'RE|Reunion|fr-RE', 'RO|Romania|ro-RO', 'RS|Serbia|sr-Latn-RS',
+    'RU|Russian Federation|ru-RU', 'RW|Rwanda|rw-RW', 'SA|Saudi Arabia|ar-SA', 'SB|Solomon Islands|en-SB', 'SC|Seychelles|en-SC',
+    'SD|Sudan|ar-SD', 'SE|Sweden|sv-SE', 'SG|Singapore|en-SG', 'SH|Saint Helena, Ascension and Tristan da Cunha|en-SH',
+    'SI|Slovenia|sl-SI', 'SJ|Svalbard and Jan Mayen|nb-NO', 'SK|Slovakia|sk-SK', 'SL|Sierra Leone|en-SL', 'SM|San Marino|it-SM',
+    'SN|Senegal|fr-SN', 'SO|Somalia|so-SO', 'SR|Suriname|nl-SR', 'SS|South Sudan|en-SS', 'ST|Sao Tome and Principe|pt-ST',
+    'SV|El Salvador|es-SV', 'SX|Sint Maarten (Dutch part)|nl-SX', 'SY|Syrian Arab Republic|ar-SY', 'SZ|Eswatini|en-SZ',
+    'TC|Turks and Caicos Islands|en-TC', 'TD|Chad|fr-TD', 'TF|French Southern Territories|fr-FR', 'TG|Togo|fr-TG', 'TH|Thailand|th-TH',
+    'TJ|Tajikistan|tg-TJ', 'TK|Tokelau|en-TK', 'TL|Timor-Leste|pt-TL', 'TM|Turkmenistan|tk-TM', 'TN|Tunisia|ar-TN', 'TO|Tonga|en-TO',
+    'TR|Turkiye|tr-TR', 'TT|Trinidad and Tobago|en-TT', 'TV|Tuvalu|en-TV', 'TW|Taiwan|zh-TW', 'TZ|Tanzania|sw-TZ', 'UA|Ukraine|uk-UA',
+    'UG|Uganda|en-UG', 'UM|United States Minor Outlying Islands|en-US', 'US|United States|en-US', 'UY|Uruguay|es-UY',
+    'UZ|Uzbekistan|uz-Latn-UZ', 'VA|Holy See|it-VA', 'VC|Saint Vincent and the Grenadines|en-VC', 'VE|Venezuela|es-VE',
+    'VG|Virgin Islands (British)|en-VG', 'VI|Virgin Islands (U.S.)|en-VI', 'VN|Viet Nam|vi-VN', 'VU|Vanuatu|en-VU',
+    'WF|Wallis and Futuna|fr-WF', 'WS|Samoa|en-WS', 'YE|Yemen|ar-YE', 'YT|Mayotte|fr-YT', 'ZA|South Africa|en-ZA', 'ZM|Zambia|en-ZM',
+    'ZW|Zimbabwe|en-ZW'
 )
 $script:Countries = @($script:CountryData | ForEach-Object {
         $parts = ([string]$_).Split('|')
-        [pscustomobject]@{ Code = $parts[0]; Name = $parts[1]; Label = ('{0} - {1}' -f $parts[0], $parts[1]) }
+        [pscustomobject]@{ Code = $parts[0]; Name = $parts[1]; Label = ('{0} - {1}' -f $parts[0], $parts[1]); Language = $(if ($parts.Count -gt 2) { [string]$parts[2] } else { '' }) }
     })
+
+function Get-CountryLanguage {
+    <# Returns the default Microsoft 365 language tag for a country code (for example GB returns en-GB). #>
+    param([string]$Code)
+    $c = Get-CountryByCode -Code $Code
+    if ($null -eq $c) { return '' }
+    return [string]$c.Language
+}
 
 function Get-CountryByCode {
     param([string]$Code)
@@ -1115,9 +1123,21 @@ function Get-CountryComboCode {
     return (Resolve-CountryCode -Text ([string]$Combo.Text))
 }
 
-function Initialize-CountryCombo {
-    param($Combo)
+function Set-CountryLanguageTarget {
+    <# Updates the language text box linked to a country ComboBox when a different country is selected. #>
+    param($Combo, [string]$Code)
     if ($null -eq $Combo) { return }
+    $target = $Combo.Tag
+    if ($null -eq $target -or $target -isnot [System.Windows.Controls.TextBox]) { return }
+    $language = Get-CountryLanguage -Code $Code
+    if ([string]::IsNullOrWhiteSpace($language)) { return }
+    try { $target.Text = $language } catch { }
+}
+
+function Initialize-CountryCombo {
+    param($Combo, $LanguageTarget)
+    if ($null -eq $Combo) { return }
+    if ($null -ne $LanguageTarget) { $Combo.Tag = $LanguageTarget }
     $Combo.ItemsSource = $script:Countries
     $Combo.IsEditable = $true
     $Combo.IsTextSearchEnabled = $false
@@ -1143,9 +1163,11 @@ function Initialize-CountryCombo {
             param($sender, $e)
             if ($script:SuppressCountryFilter) { return }
             if ($null -eq $sender.SelectedItem) { return }
+            $selectedCode = ''
             try {
                 $script:SuppressCountryFilter = $true
                 try {
+                    $selectedCode = [string]$sender.SelectedItem.Code
                     $label = [string]$sender.SelectedItem.Label
                     $sender.ItemsSource = $script:Countries
                     $sender.Text = $label
@@ -1153,13 +1175,18 @@ function Initialize-CountryCombo {
                     $script:SuppressCountryFilter = $false
                 }
             } catch { }
+            if (-not [string]::IsNullOrWhiteSpace($selectedCode)) {
+                Set-CountryLanguageTarget -Combo $sender -Code $selectedCode
+            }
         })
     $Combo.Add_LostFocus({
             param($sender, $e)
             if ($script:SuppressCountryFilter) { return }
+            $changedCode = ''
             try {
                 $script:SuppressCountryFilter = $true
                 try {
+                    $oldCode = [string]$sender.SelectedValue
                     $raw = [string]$sender.Text
                     $code = Resolve-CountryCode -Text $raw
                     $sender.ItemsSource = $script:Countries
@@ -1171,6 +1198,7 @@ function Initialize-CountryCombo {
                         if ($null -ne $c) {
                             $sender.SelectedValue = [string]$c.Code
                             $sender.Text = [string]$c.Label
+                            if ([string]$c.Code -ine $oldCode) { $changedCode = [string]$c.Code }
                         } else {
                             $sender.SelectedIndex = -1
                             $sender.Text = $raw.Trim()
@@ -1180,12 +1208,15 @@ function Initialize-CountryCombo {
                     $script:SuppressCountryFilter = $false
                 }
             } catch { }
+            if (-not [string]::IsNullOrWhiteSpace($changedCode)) {
+                Set-CountryLanguageTarget -Combo $sender -Code $changedCode
+            }
         })
 }
 
 function Initialize-CountryCombos {
-    Initialize-CountryCombo -Combo $script:OrgDefaultUsageLocation
-    Initialize-CountryCombo -Combo $script:LocUsageInput
+    Initialize-CountryCombo -Combo $script:OrgDefaultUsageLocation -LanguageTarget $script:OrgDefaultLanguage
+    Initialize-CountryCombo -Combo $script:LocUsageInput -LanguageTarget $script:LocLanguageInput
     Initialize-CountryCombo -Combo $script:UsageCountryCombo
 }
 

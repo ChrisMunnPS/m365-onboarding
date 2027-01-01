@@ -5,6 +5,20 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2027-01-01
+
+### Added
+- **Country selection fills the matching language in `setup.ps1`:** every embedded ISO 3166-1 country now carries a default language code (for example `GB` -> `en-GB`, `US` -> `en-US`, `FR` -> `fr-FR`, `DE` -> `de-DE`, `CA` -> `en-CA`, `JP` -> `ja-JP`, `BR` -> `pt-BR`). Selecting or typing a country in **Default usage location** updates **Default language**, and selecting or typing a country for a location in the **Locations** tab updates that location's language field. `Get-CountryLanguage` resolves the language, `Set-CountryLanguageTarget` applies it, and the editable ComboBoxes use `DisplayMemberPath="Label"` with `SelectedValuePath="Code"` so the friendly label is shown while the two-letter code is retained. Loading a saved configuration suppresses the auto-fill so saved language values are not overwritten, and the usage-location catalog picker remains language-neutral.
+
+### Changed
+- **Editor buttons size to their text:** all 27 `setup.ps1` buttons now use `MinWidth` instead of a fixed `Width`, so labels such as **Load tenant licences** and **Apply changes to selected department** are not truncated at any DPI or font scale.
+- **Version:** bumped to `1.5.1` (release date 2027-01-01) in `VERSION`, `$script:ToolVersion`, `$script:ReleaseDate`, header badge, About text, `.NOTES`, README, CHANGELOG and tests.
+
+### Tests
+- Added 2 tests to `tests/Setup.Tests.ps1` (now 19 tests) covering per-country language codes and `Get-CountryLanguage`, language-target wiring for the default and Locations pickers, and `MinWidth` buttons with no fixed `Width`.
+- Updated release version assertions in `tests/Common.ps1`, `tests/V12Features.Tests.ps1` and `tests/Restore.Tests.ps1` for 1.5.1.
+- Full Pester suite: **331 passed, 0 failed, 0 skipped** across 9 test files. The setup UI harness under both PowerShell 7.7.1 and Windows PowerShell 5.1 verifies `GB` selection sets `en-GB`, typed `France` sets `fr-FR`, Locations `GB`/`CA` set `en-GB`/`en-CA`, and saved languages are preserved on load.
+
 ## [1.5.0] - 2026-12-31
 
 ### Added

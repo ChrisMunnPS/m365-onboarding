@@ -81,7 +81,7 @@ Describe 'v1.3.0 artifact naming and culture-dated run folders' {
         $sync.LogFile | Should -Be ($base + '.log')
         (Test-Path -LiteralPath $sync.LogFile) | Should -BeTrue
         $raw = Get-Content -LiteralPath $sync.LogFile -Raw
-        $raw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.5\.0'
+        $raw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.5\.1'
         $raw | Should -Match 'Unit test run note'
         $raw | Should -Match 'Log file :'
         (Test-Path -LiteralPath (Join-Path $dir '2026\December')) | Should -BeTrue
@@ -668,7 +668,7 @@ Describe 'Get-OnboardUserPermissionSnapshot' {
         $snap = Get-OnboardUserPermissionSnapshot -Sync $sync -Upn 'jane.intern@contoso.com'
 
         $snap.Tool | Should -Be 'M365-Onboarding-GUI'
-        $snap.ToolVersion | Should -Be '1.5.0'
+        $snap.ToolVersion | Should -Be '1.5.1'
         $snap.ExportedAt | Should -Match '^\d{4}-\d{2}-\d{2}T'
         $snap.User.Id | Should -Be 'source-user-id'
         $snap.User.DisplayName | Should -Be 'Jane Intern'
@@ -914,14 +914,14 @@ Describe 'Invoke-OnboardUserRestore' {
         (Test-Path -LiteralPath $result.SummaryPath) | Should -BeTrue
 
         $logRaw = Get-Content -LiteralPath $result.LogFile -Raw
-        $logRaw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.5\.0'
+        $logRaw | Should -Match 'Microsoft 365 User Onboarding Tool v1\.5\.1'
         $logRaw | Should -Match 'Starting permission restore for jane\.intern@contoso\.com'
         $logRaw | Should -Match 'DRYRUN'
         $logRaw | Should -Match 'Assign license Microsoft 365 E3 \(SPE_E3\)'
         $logRaw | Should -Match 'Restore dry run complete for jane\.intern@contoso\.com: 4 action\(s\) previewed, no changes made\.'
 
         $summary = Get-Content -LiteralPath $result.SummaryPath -Raw | ConvertFrom-Json
-        $summary.ToolVersion | Should -Be '1.5.0'
+        $summary.ToolVersion | Should -Be '1.5.1'
         $summary.Outcome | Should -Be 'DryRun'
         $summary.Mode | Should -Be 'DryRun'
         $summary.Request.Action | Should -Be 'RestorePermissions'
