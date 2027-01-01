@@ -2042,6 +2042,44 @@ function Load-UsageEditor {
     $script:UsageDefaultCheck.IsChecked = Get-MapBool $it 'default' $false
 }
 
+function Get-SetupNextUsageLocationCountry {
+    <# Returns a valid country not already in the usage-location catalog for a newly added row. #>
+    param($Model)
+    $used = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    if ($null -ne $Model -and $null -ne $Model['usageLocations']) {
+        foreach ($u in @($Model['usageLocations'])) {
+            if ($null -eq $u) { continue }
+            $code = ([string](Get-MapText $u 'code')).Trim()
+            if (-not [string]::IsNullOrWhiteSpace($code)) { [void]$used.Add($code) }
+        }
+    }
+    foreach ($code in @('US', 'GB', 'CA', 'AU', 'NZ', 'IE', 'DE', 'FR', 'ZA', 'IT')) {
+        if (-not $used.Contains($code)) {
+            $c = Get-CountryByCode -Code $code
+            if ($null -ne $c) { return $c }
+        }
+    }
+    foreach ($c in @($script:Countries)) {
+        if (-not $used.Contains([string]$c.Code)) { return $c }
+    }
+    return $script:Countries[0]
+}
+
+function Update-SetupSelectedUsageLocation {
+    <# Applies the country chosen in the usage-location picker to the selected row immediately. #>
+    if ($script:IsLoadingLists -or $script:SuppressCountryFilter) { return }
+    $idx = [int]$script:UsageList.SelectedIndex
+    $items = @($script:Model['usageLocations'])
+    if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+    $code = Resolve-CountryCode -Text ([string]$script:UsageCountryCombo.Text)
+    if ([string]::IsNullOrWhiteSpace($code)) { return }
+    Sync-UsageEditor
+    Update-ListSources
+    $script:UsageList.SelectedIndex = $idx
+    Set-CountryComboCode -Combo $script:UsageCountryCombo -Code $code
+    Set-Status 'Usage location updated.'
+}
+
 function Sync-LocationEditor {
     $idx = [int]$script:LocationList.SelectedIndex
     $items = @($script:Model['locations'])
@@ -2465,6 +2503,14 @@ function Connect-SetupTenantLicenses {
 
 # ---- Event handlers -------------------------------------------------------------------------------
 Initialize-CountryCombos
+$script:UsageCountryCombo.Add_SelectionChanged({
+        if ($script:IsLoadingLists -or $script:SuppressCountryFilter) { return }
+        Update-SetupSelectedUsageLocation
+    })
+$script:UsageCountryCombo.Add_LostFocus({
+        if ($script:IsLoadingLists -or $script:SuppressCountryFilter) { return }
+        Update-SetupSelectedUsageLocation
+    })
 $script:TenantLicensesButton.Add_Click({ Connect-SetupTenantLicenses })
 $script:FormatList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-FormatEditor } })
 $script:UsageList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-UsageEditor } })
@@ -2506,12 +2552,13 @@ $script:FormatRemoveButton.Add_Click({
 $script:UsageAddButton.Add_Click({
         Sync-UsageEditor
         $items = @($script:Model['usageLocations'])
-        $items += [ordered]@{ code = ''; name = ''; default = $false }
+        $nextCountry = Get-SetupNextUsageLocationCountry -Model $script:Model
+        $items += [ordered]@{ code = [string]$nextCountry.Code; name = [string]$nextCountry.Name; default = $false }
         $script:Model['usageLocations'] = @($items)
         Update-ListSources
         $script:UsageList.SelectedIndex = $items.Count - 1
         Load-UsageEditor
-        Set-Status 'Usage location added. Select a country in the searchable list and choose Update selected.'
+        Set-Status ('Usage location added ({0}). Select a country in the searchable list to change it.' -f [string]$nextCountry.Label)
     })
 $script:UsageUpdateButton.Add_Click({
         $idx = [int]$script:UsageList.SelectedIndex

@@ -5,6 +5,21 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.2] - 2027-01-01
+
+### Fixed
+- **Adding a usage location no longer leaves a blank invalid row:** clicking **Add** in the **Locations** tab's **Usage locations** list previously appended an entry with empty `code` and `name`, so validation or saving failed with `usageLocations entry has an invalid code ''` unless the new row was filled and **Update selected** clicked. New rows now start with a valid unused country (preferring `US`, `GB`, `CA`, `AU`, and other common defaults, then the first unused ISO country), so the catalog is always valid and no duplicate code is introduced.
+- **Country selection updates the usage location immediately:** choosing or typing a country in the **Country / usage location** searchable picker now updates the selected usage location row and its list label straight away (both on selection and when leaving the field), while **Update selected** remains available for setting the default flag. This prevents a typed country from being lost when saving without clicking **Update selected**.
+- Saved files are validated with `-CheckConfig` after adding, editing, and removing usage locations, with no blank codes left in the JSON.
+
+### Changed
+- **Version:** bumped to `1.5.2` (release date 2027-01-01) in `VERSION`, `$script:ToolVersion`, `$script:ReleaseDate`, header badge, About text, `.NOTES`, README, CHANGELOG and tests.
+
+### Tests
+- Added 1 test to `tests/Setup.Tests.ps1` (now 20 tests) covering valid unique usage-location placeholder selection and the immediate country-update wiring.
+- Updated release version assertions in `tests/Common.ps1`, `tests/V12Features.Tests.ps1` and `tests/Restore.Tests.ps1` for 1.5.2.
+- Full Pester suite: **332 passed, 0 failed, 0 skipped** across 9 test files. The setup UI harness under both PowerShell 7.7.1 and Windows PowerShell 5.1 verifies Add creates a valid unique row, typed `France` and selected `IT` auto-update the row, removing restores the previous selection, and the saved configuration passes validation.
+
 ## [1.5.1] - 2027-01-01
 
 ### Added

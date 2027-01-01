@@ -408,6 +408,30 @@ Describe 'v1.5.x setup.ps1 country search, tenant licences and defaults' {
         (Get-CountryLanguage -Code 'NZ') | Should -Be 'en-NZ'
     }
 
+    It 'adds valid unique usage locations and applies country changes immediately' {
+        $script:SetupText | Should -Match 'function Get-SetupNextUsageLocationCountry'
+        $script:SetupText | Should -Match 'function Update-SetupSelectedUsageLocation'
+        $script:SetupText | Should -Match '\$nextCountry = Get-SetupNextUsageLocationCountry -Model \$script:Model'
+        $script:SetupText | Should -Match 'code = \[string\]\$nextCountry\.Code; name = \[string\]\$nextCountry\.Name'
+        $script:SetupText | Should -Not -Match "items \+= \[ordered\]@\{ code = ''; name = ''"
+        $script:SetupText | Should -Match '\$script:UsageCountryCombo\.Add_SelectionChanged\(\{'
+        $script:SetupText | Should -Match '\$script:UsageCountryCombo\.Add_LostFocus\(\{'
+        $script:SetupText | Should -Match 'Set-CountryComboCode -Combo \$script:UsageCountryCombo -Code \$code'
+
+        Import-SetupCountryData
+        . Import-SetupFunctions -Names @('Get-MapValue', 'Get-MapText', 'Get-CountryByCode', 'Get-SetupNextUsageLocationCountry')
+        $none = Get-SetupNextUsageLocationCountry -Model ([ordered]@{ usageLocations = @() })
+        $none.Code | Should -Be 'US'
+        $some = Get-SetupNextUsageLocationCountry -Model ([ordered]@{ usageLocations = @([ordered]@{ code = 'US' }, [ordered]@{ code = 'GB' }) })
+        $some.Code | Should -Be 'CA'
+        $sample = @('US', 'GB', 'CA', 'DE', 'ZA', 'IT')
+        $model = [ordered]@{ usageLocations = @($sample | ForEach-Object { [ordered]@{ code = $_ } }) }
+        $next = Get-SetupNextUsageLocationCountry -Model $model
+        $next.Code | Should -Not -BeNullOrEmpty
+        $sample | Should -Not -Contain $next.Code
+        (Get-CountryByCode -Code $next.Code).Name | Should -Be $next.Name
+    }
+
     It 'sizes editor buttons to their content instead of fixed widths' {
         $buttons = @([regex]::Matches($script:SetupText, '<Button\b[^>]*>'))
         $buttons.Count | Should -Be 27
