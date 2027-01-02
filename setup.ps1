@@ -281,7 +281,14 @@ $mainXaml = @'
     </Border>
 
     <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#DCE3EB" BorderThickness="0,0,0,1" Padding="14,7">
-      <TextBlock x:Name="SetupStatusText" Style="{StaticResource Hint}" FontSize="11.5" Text="Ready."/>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="SetupStatusText" Grid.Column="0" Style="{StaticResource Hint}" FontSize="11.5" VerticalAlignment="Center" Text="Ready."/>
+        <TextBlock x:Name="DirtyStateText" Grid.Column="1" FontSize="11.5" FontWeight="SemiBold" Foreground="#15803D" Margin="12,0,0,0" VerticalAlignment="Center" Text="No unsaved changes"/>
+      </Grid>
     </Border>
 
     <TabControl x:Name="SetupTabs" Grid.Row="2" Margin="12,10,12,0" Background="Transparent" BorderThickness="0" Padding="0">
@@ -935,7 +942,7 @@ $mainXaml = @'
 '@
 
 $controlNames = @(
-    'ConfigPathText', 'LoadButton', 'SaveButton', 'SaveAsButton', 'ValidateButton', 'SetupStatusText', 'SetupTabs',
+    'ConfigPathText', 'LoadButton', 'SaveButton', 'SaveAsButton', 'ValidateButton', 'SetupStatusText', 'DirtyStateText', 'SetupTabs',
     'OrgDisplayName', 'OrgCompanyName', 'OrgDefaultDomain', 'OrgDefaultUsageLocation', 'OrgDefaultLanguage', 'OrgLogoPath', 'OrgAllowedDomains',
     'DefaultsDepartmentCombo', 'DefaultsLocationCombo', 'DefaultsAccountEnabledCheck',
     'ReqDepartmentCheck', 'ReqLocationCheck', 'ReqJobTitleCheck', 'ReqManagerCheck', 'ReqLicenseCheck', 'ReqGroupCheck',
@@ -973,6 +980,10 @@ $script:Model = $null
 $script:IsLoadingLists = $false
 $script:SuppressCountryFilter = $false
 $script:SuppressTenantEvents = $false
+$script:SuppressDirtyTracking = $false
+$script:SuppressUsageDefaultEvents = $false
+$script:HasUnsavedChanges = $false
+$script:SetupDialogAccepted = $false
 $script:TenantInventory = @()
 $script:TenantInventoryLoaded = $false
 $script:TenantLicenseError = ''
@@ -1145,6 +1156,7 @@ function Initialize-CountryCombo {
     $Combo.AddHandler([System.Windows.Controls.Primitives.TextBoxBase]::TextChangedEvent, [System.Windows.Controls.TextChangedEventHandler]{
             param($sender, $e)
             if ($script:SuppressCountryFilter) { return }
+            Update-SetupDirtyStateOnEdit
             try {
                 $text = [string]$sender.Text
                 if ($sender.SelectedItem -and ([string]$sender.SelectedItem.Label -eq $text)) { return }
@@ -1162,6 +1174,7 @@ function Initialize-CountryCombo {
     $Combo.Add_SelectionChanged({
             param($sender, $e)
             if ($script:SuppressCountryFilter) { return }
+            Update-SetupDirtyStateOnEdit
             if ($null -eq $sender.SelectedItem) { return }
             $selectedCode = ''
             try {
@@ -1691,6 +1704,58 @@ function Set-Status {
     $script:SetupStatusText.Text = $Text
 }
 
+function Set-SetupDirtyState {
+    <# Sets the unsaved-changes indicator shown in the status bar. #>
+    param([bool]$Dirty)
+    $script:HasUnsavedChanges = $Dirty
+    if ($null -eq $script:DirtyStateText) { return }
+    if ($Dirty) {
+        $script:DirtyStateText.Text = 'Unsaved changes'
+        $script:DirtyStateText.Foreground = [System.Windows.Media.Brushes]::DarkGoldenrod
+    } else {
+        $script:DirtyStateText.Text = 'No unsaved changes'
+        $script:DirtyStateText.Foreground = [System.Windows.Media.Brushes]::ForestGreen
+    }
+}
+
+function Update-SetupDirtyStateOnEdit {
+    <# Marks the configuration dirty when the user changes a field or a list entry. #>
+    if ($null -eq $script:Model) { return }
+    if ($script:IsLoadingLists -or $script:SuppressDirtyTracking -or $script:SuppressCountryFilter) { return }
+    if (-not $script:HasUnsavedChanges) { Set-SetupDirtyState -Dirty $true }
+}
+
+function Get-SetupUniqueValue {
+    <# Returns Base when it is unused, otherwise Base + separator + the first free number (2, 3, ...). #>
+    param([string[]]$Existing, [string]$Base, [string]$Separator = '-')
+    $used = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($v in @($Existing)) {
+        if ($null -ne $v) { [void]$used.Add([string]$v) }
+    }
+    $baseText = [string]$Base
+    if (-not $used.Contains($baseText)) { return $baseText }
+    $n = 2
+    while ($true) {
+        $candidate = '{0}{1}{2}' -f $baseText, $Separator, $n
+        if (-not $used.Contains($candidate)) { return $candidate }
+        $n++
+    }
+}
+
+function Set-SetupUsageDefaultFlag {
+    <# Marks one usage location as the default and clears the flag on every other row so at most one stays default. #>
+    param([int]$Index, [bool]$IsDefault)
+    if ($null -eq $script:Model) { return }
+    $items = @($script:Model['usageLocations'])
+    if ($Index -lt 0 -or $Index -ge $items.Count) { return }
+    if ($IsDefault) {
+        for ($i = 0; $i -lt $items.Count; $i++) {
+            if ($i -ne $Index -and $null -ne $items[$i]) { $items[$i]['default'] = $false }
+        }
+    }
+    if ($null -ne $items[$Index]) { $items[$Index]['default'] = $IsDefault }
+}
+
 function Get-JsonFromModel {
     return ($script:Model | ConvertTo-Json -Depth 20)
 }
@@ -1741,7 +1806,7 @@ function Update-ListSources {
         $script:DefaultsLocationCombo.ItemsSource = @($locItems)
         $script:DeptDefaultLocationCombo.ItemsSource = @($locItems)
 
-        $script:UsageList.ItemsSource = @(@($script:Model['usageLocations']) | ForEach-Object { '{0} - {1}' -f (Get-MapText $_ 'code'), (Get-MapText $_ 'name') })
+        $script:UsageList.ItemsSource = @(@($script:Model['usageLocations']) | ForEach-Object { '{0} - {1}{2}' -f (Get-MapText $_ 'code'), (Get-MapText $_ 'name'), $(if (Get-MapBool $_ 'default' $false) { ' (default)' } else { '' }) })
         $script:LocationList.ItemsSource = @(@($script:Model['locations']) | ForEach-Object { '{0} - {1}' -f (Get-MapText $_ 'id'), (Get-MapText $_ 'name') })
         $script:LicenseList.ItemsSource = @(@($script:Model['licenses']) | ForEach-Object { '{0} - {1} ({2})' -f (Get-MapText $_ 'key'), (Get-MapText $_ 'displayName'), (Get-MapText $_ 'skuPartNumber') })
         $script:GroupList.ItemsSource = @(@($script:Model['groups']) | ForEach-Object { '{0} - {1}' -f (Get-MapText $_ 'key'), (Get-MapText $_ 'displayName') })
@@ -1998,17 +2063,23 @@ function Sync-FormatEditor {
     $f['enabled'] = [bool](Get-Checked $script:FormatEnabledCheck)
 }
 function Load-FormatEditor {
-    $idx = [int]$script:FormatList.SelectedIndex
-    $formats = @($script:Model['username']['formats'])
-    if ($idx -lt 0 -or $idx -ge $formats.Count) {
-        $script:FormatIdInput.Text = ''; $script:FormatLabelInput.Text = ''; $script:FormatPatternInput.Text = ''; $script:FormatEnabledCheck.IsChecked = $true
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $script:SuppressDirtyTracking = $true
+    try {
+        $idx = [int]$script:FormatList.SelectedIndex
+        $formats = @($script:Model['username']['formats'])
+        if ($idx -lt 0 -or $idx -ge $formats.Count) {
+            $script:FormatIdInput.Text = ''; $script:FormatLabelInput.Text = ''; $script:FormatPatternInput.Text = ''; $script:FormatEnabledCheck.IsChecked = $true
+            return
+        }
+        $f = $formats[$idx]
+        $script:FormatIdInput.Text = Get-MapText $f 'id'
+        $script:FormatLabelInput.Text = Get-MapText $f 'label'
+        $script:FormatPatternInput.Text = Get-MapText $f 'pattern'
+        $script:FormatEnabledCheck.IsChecked = Get-MapBool $f 'enabled' $true
+    } finally {
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $f = $formats[$idx]
-    $script:FormatIdInput.Text = Get-MapText $f 'id'
-    $script:FormatLabelInput.Text = Get-MapText $f 'label'
-    $script:FormatPatternInput.Text = Get-MapText $f 'pattern'
-    $script:FormatEnabledCheck.IsChecked = Get-MapBool $f 'enabled' $true
 }
 
 function Sync-UsageEditor {
@@ -2027,19 +2098,28 @@ function Sync-UsageEditor {
     }
     $it['code'] = $code
     $it['name'] = $name
-    $it['default'] = [bool](Get-Checked $script:UsageDefaultCheck)
+    Set-SetupUsageDefaultFlag -Index $idx -IsDefault ([bool](Get-Checked $script:UsageDefaultCheck))
 }
 function Load-UsageEditor {
-    $idx = [int]$script:UsageList.SelectedIndex
-    $items = @($script:Model['usageLocations'])
-    if ($idx -lt 0 -or $idx -ge $items.Count) {
-        Set-CountryComboCode -Combo $script:UsageCountryCombo -Code ''
-        $script:UsageDefaultCheck.IsChecked = $false
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $prevUsageDefault = $script:SuppressUsageDefaultEvents
+    $script:SuppressDirtyTracking = $true
+    $script:SuppressUsageDefaultEvents = $true
+    try {
+        $idx = [int]$script:UsageList.SelectedIndex
+        $items = @($script:Model['usageLocations'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) {
+            Set-CountryComboCode -Combo $script:UsageCountryCombo -Code ''
+            $script:UsageDefaultCheck.IsChecked = $false
+            return
+        }
+        $it = $items[$idx]
+        Set-CountryComboCode -Combo $script:UsageCountryCombo -Code (Get-MapText $it 'code')
+        $script:UsageDefaultCheck.IsChecked = Get-MapBool $it 'default' $false
+    } finally {
+        $script:SuppressUsageDefaultEvents = $prevUsageDefault
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $it = $items[$idx]
-    Set-CountryComboCode -Combo $script:UsageCountryCombo -Code (Get-MapText $it 'code')
-    $script:UsageDefaultCheck.IsChecked = Get-MapBool $it 'default' $false
 }
 
 function Get-SetupNextUsageLocationCountry {
@@ -2099,26 +2179,32 @@ function Sync-LocationEditor {
     $it['preferredLanguage'] = ([string]$script:LocLanguageInput.Text).Trim()
 }
 function Load-LocationEditor {
-    $idx = [int]$script:LocationList.SelectedIndex
-    $items = @($script:Model['locations'])
-    if ($idx -lt 0 -or $idx -ge $items.Count) {
-        foreach ($b in @($script:LocIdInput, $script:LocNameInput, $script:LocOfficeInput, $script:LocCompanyInput, $script:LocStreetInput, $script:LocCityInput, $script:LocStateInput, $script:LocPostalInput, $script:LocCountryInput, $script:LocPhoneInput, $script:LocLanguageInput)) { $b.Text = '' }
-        Set-CountryComboCode -Combo $script:LocUsageInput -Code ''
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $script:SuppressDirtyTracking = $true
+    try {
+        $idx = [int]$script:LocationList.SelectedIndex
+        $items = @($script:Model['locations'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) {
+            foreach ($b in @($script:LocIdInput, $script:LocNameInput, $script:LocOfficeInput, $script:LocCompanyInput, $script:LocStreetInput, $script:LocCityInput, $script:LocStateInput, $script:LocPostalInput, $script:LocCountryInput, $script:LocPhoneInput, $script:LocLanguageInput)) { $b.Text = '' }
+            Set-CountryComboCode -Combo $script:LocUsageInput -Code ''
+            return
+        }
+        $it = $items[$idx]
+        $script:LocIdInput.Text = Get-MapText $it 'id'
+        $script:LocNameInput.Text = Get-MapText $it 'name'
+        Set-CountryComboCode -Combo $script:LocUsageInput -Code (Get-MapText $it 'usageLocation')
+        $script:LocOfficeInput.Text = Get-MapText $it 'office'
+        $script:LocCompanyInput.Text = Get-MapText $it 'companyName'
+        $script:LocStreetInput.Text = Get-MapText $it 'streetAddress'
+        $script:LocCityInput.Text = Get-MapText $it 'city'
+        $script:LocStateInput.Text = Get-MapText $it 'state'
+        $script:LocPostalInput.Text = Get-MapText $it 'postalCode'
+        $script:LocCountryInput.Text = Get-MapText $it 'country'
+        $script:LocPhoneInput.Text = Get-MapText $it 'phone'
+        $script:LocLanguageInput.Text = Get-MapText $it 'preferredLanguage'
+    } finally {
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $it = $items[$idx]
-    $script:LocIdInput.Text = Get-MapText $it 'id'
-    $script:LocNameInput.Text = Get-MapText $it 'name'
-    Set-CountryComboCode -Combo $script:LocUsageInput -Code (Get-MapText $it 'usageLocation')
-    $script:LocOfficeInput.Text = Get-MapText $it 'office'
-    $script:LocCompanyInput.Text = Get-MapText $it 'companyName'
-    $script:LocStreetInput.Text = Get-MapText $it 'streetAddress'
-    $script:LocCityInput.Text = Get-MapText $it 'city'
-    $script:LocStateInput.Text = Get-MapText $it 'state'
-    $script:LocPostalInput.Text = Get-MapText $it 'postalCode'
-    $script:LocCountryInput.Text = Get-MapText $it 'country'
-    $script:LocPhoneInput.Text = Get-MapText $it 'phone'
-    $script:LocLanguageInput.Text = Get-MapText $it 'preferredLanguage'
 }
 
 function Sync-LicenseEditor {
@@ -2132,17 +2218,23 @@ function Sync-LicenseEditor {
     $it['disabledPlans'] = @(Split-MultiText ([string]$script:LicDisabledPlansInput.Text))
 }
 function Load-LicenseEditor {
-    $idx = [int]$script:LicenseList.SelectedIndex
-    $items = @($script:Model['licenses'])
-    if ($idx -lt 0 -or $idx -ge $items.Count) {
-        $script:LicKeyInput.Text = ''; $script:LicDisplayNameInput.Text = ''; $script:LicSkuPartInput.Text = ''; $script:LicDisabledPlansInput.Text = ''
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $script:SuppressDirtyTracking = $true
+    try {
+        $idx = [int]$script:LicenseList.SelectedIndex
+        $items = @($script:Model['licenses'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) {
+            $script:LicKeyInput.Text = ''; $script:LicDisplayNameInput.Text = ''; $script:LicSkuPartInput.Text = ''; $script:LicDisabledPlansInput.Text = ''
+            return
+        }
+        $it = $items[$idx]
+        $script:LicKeyInput.Text = Get-MapText $it 'key'
+        $script:LicDisplayNameInput.Text = Get-MapText $it 'displayName'
+        $script:LicSkuPartInput.Text = Get-MapText $it 'skuPartNumber'
+        $script:LicDisabledPlansInput.Text = (@(Get-MapArray $it 'disabledPlans') -join ', ')
+    } finally {
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $it = $items[$idx]
-    $script:LicKeyInput.Text = Get-MapText $it 'key'
-    $script:LicDisplayNameInput.Text = Get-MapText $it 'displayName'
-    $script:LicSkuPartInput.Text = Get-MapText $it 'skuPartNumber'
-    $script:LicDisabledPlansInput.Text = (@(Get-MapArray $it 'disabledPlans') -join ', ')
 }
 
 function Sync-GroupEditor {
@@ -2155,16 +2247,22 @@ function Sync-GroupEditor {
     $it['id'] = ([string]$script:GrpIdInput.Text).Trim()
 }
 function Load-GroupEditor {
-    $idx = [int]$script:GroupList.SelectedIndex
-    $items = @($script:Model['groups'])
-    if ($idx -lt 0 -or $idx -ge $items.Count) {
-        $script:GrpKeyInput.Text = ''; $script:GrpDisplayNameInput.Text = ''; $script:GrpIdInput.Text = ''
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $script:SuppressDirtyTracking = $true
+    try {
+        $idx = [int]$script:GroupList.SelectedIndex
+        $items = @($script:Model['groups'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) {
+            $script:GrpKeyInput.Text = ''; $script:GrpDisplayNameInput.Text = ''; $script:GrpIdInput.Text = ''
+            return
+        }
+        $it = $items[$idx]
+        $script:GrpKeyInput.Text = Get-MapText $it 'key'
+        $script:GrpDisplayNameInput.Text = Get-MapText $it 'displayName'
+        $script:GrpIdInput.Text = Get-MapText $it 'id'
+    } finally {
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $it = $items[$idx]
-    $script:GrpKeyInput.Text = Get-MapText $it 'key'
-    $script:GrpDisplayNameInput.Text = Get-MapText $it 'displayName'
-    $script:GrpIdInput.Text = Get-MapText $it 'id'
 }
 
 function Sync-DeptEditor {
@@ -2182,24 +2280,30 @@ function Sync-DeptEditor {
     $it['groupKeys'] = @(Get-SetupCheckPanelKeys -Panel $script:DeptGroupKeysPanel)
 }
 function Load-DeptEditor {
-    $idx = [int]$script:DeptList.SelectedIndex
-    $items = @($script:Model['departments'])
-    Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @()
-    Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @()
-    if ($idx -lt 0 -or $idx -ge $items.Count) {
-        $script:DeptIdInput.Text = ''; $script:DeptNameInput.Text = ''; $script:DeptDefaultLocationCombo.SelectedValue = ''; $script:DeptDefaultJobTitleInput.Text = ''
-        $script:DeptJobTitlesInput.Text = ''; $script:DeptLicenseSkusInput.Text = ''
-        return
+    $prevSuppress = $script:SuppressDirtyTracking
+    $script:SuppressDirtyTracking = $true
+    try {
+        $idx = [int]$script:DeptList.SelectedIndex
+        $items = @($script:Model['departments'])
+        Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @()
+        Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @()
+        if ($idx -lt 0 -or $idx -ge $items.Count) {
+            $script:DeptIdInput.Text = ''; $script:DeptNameInput.Text = ''; $script:DeptDefaultLocationCombo.SelectedValue = ''; $script:DeptDefaultJobTitleInput.Text = ''
+            $script:DeptJobTitlesInput.Text = ''; $script:DeptLicenseSkusInput.Text = ''
+            return
+        }
+        $it = $items[$idx]
+        $script:DeptIdInput.Text = Get-MapText $it 'id'
+        $script:DeptNameInput.Text = Get-MapText $it 'name'
+        $script:DeptDefaultLocationCombo.SelectedValue = Get-MapText $it 'defaultLocationId'
+        $script:DeptDefaultJobTitleInput.Text = Get-MapText $it 'defaultJobTitle'
+        $script:DeptJobTitlesInput.Text = (@(Get-MapArray $it 'jobTitles') -join [Environment]::NewLine)
+        $script:DeptLicenseSkusInput.Text = (@(Get-MapArray $it 'licenseSkuPartNumbers') -join [Environment]::NewLine)
+        Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @(Get-MapArray $it 'licenseKeys')
+        Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @(Get-MapArray $it 'groupKeys')
+    } finally {
+        $script:SuppressDirtyTracking = $prevSuppress
     }
-    $it = $items[$idx]
-    $script:DeptIdInput.Text = Get-MapText $it 'id'
-    $script:DeptNameInput.Text = Get-MapText $it 'name'
-    $script:DeptDefaultLocationCombo.SelectedValue = Get-MapText $it 'defaultLocationId'
-    $script:DeptDefaultJobTitleInput.Text = Get-MapText $it 'defaultJobTitle'
-    $script:DeptJobTitlesInput.Text = (@(Get-MapArray $it 'jobTitles') -join [Environment]::NewLine)
-    $script:DeptLicenseSkusInput.Text = (@(Get-MapArray $it 'licenseSkuPartNumbers') -join [Environment]::NewLine)
-    Set-SetupCheckPanelSelection -Panel $script:DeptLicenseKeysPanel -Keys @(Get-MapArray $it 'licenseKeys')
-    Set-SetupCheckPanelSelection -Panel $script:DeptGroupKeysPanel -Keys @(Get-MapArray $it 'groupKeys')
 }
 
 function Sync-AllEditors {
@@ -2212,15 +2316,187 @@ function Sync-AllEditors {
     try { Sync-DeptEditor } catch { }
 }
 
+function Get-SetupCurrentJson {
+    <# Syncs every list editor and simple field, updates the model, and returns the JSON that would be saved. #>
+    Sync-AllEditors
+    Update-ModelFromSimpleUi
+    return (Get-JsonFromModel)
+}
+
+function Format-SetupValidationOutput {
+    <# Removes temp-file paths and header lines from -CheckConfig output so validation dialogs stay readable. #>
+    param([string]$Text, [string]$TempPath = '')
+    $clean = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in @(([string]$Text) -split '\r?\n')) {
+        $t = ([string]$line).Trim()
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        if ($t -match '^Config (OK|INVALID):') { continue }
+        if (-not [string]::IsNullOrWhiteSpace($TempPath)) { $t = $t.Replace($TempPath, '').Trim() }
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        $clean.Add($t)
+    }
+    return ($clean -join [Environment]::NewLine)
+}
+
+function Get-SetupValidationMessages {
+    param([string]$Text, [string]$Prefix)
+    $messages = [System.Collections.Generic.List[string]]::new()
+    $prefixText = [string]$Prefix
+    foreach ($line in @(([string]$Text) -split '\r?\n')) {
+        $t = ([string]$line).Trim()
+        if ($t.StartsWith($prefixText, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $msg = $t.Substring($prefixText.Length).Trim()
+            if (-not [string]::IsNullOrWhiteSpace($msg)) { $messages.Add($msg) }
+        }
+    }
+    return @($messages.ToArray())
+}
+
+function Get-SetupTabIndexForValidationError {
+    <# Maps the first validation error to the editor tab that contains the affected fields. #>
+    param([string]$Message)
+    $m = ([string]$Message).Trim()
+    if ([string]::IsNullOrWhiteSpace($m)) { return 0 }
+    $rules = @(
+        @{ Pattern = '^(Each\s+)?usageLocations\b'; Tab = 2 },
+        @{ Pattern = '^(Each\s+)?locations\b'; Tab = 2 },
+        @{ Pattern = '^(Each\s+)?username(\.|\b)'; Tab = 1 },
+        @{ Pattern = '^(Each\s+)?licenses\b'; Tab = 3 },
+        @{ Pattern = '^(Each\s+)?groups\b'; Tab = 3 },
+        @{ Pattern = '^(Each\s+)?departments\b'; Tab = 4 },
+        @{ Pattern = '^options(\.|\b)'; Tab = 5 }
+    )
+    foreach ($rule in $rules) {
+        if ($m -match [string]$rule.Pattern) { return [int]$rule.Tab }
+    }
+    return 0
+}
+
+function Get-SetupTabName {
+    param([int]$Index)
+    $titles = @('Organization and defaults', 'Username', 'Locations', 'Licenses and groups', 'Departments', 'Options', 'JSON preview')
+    if ($Index -lt 0 -or $Index -ge $titles.Count) { return '' }
+    return [string]$titles[$Index]
+}
+
+function Select-SetupTabForValidationErrors {
+    <# Selects the tab for the first error and returns its index. #>
+    param($Check)
+    $errors = @()
+    if ($null -ne $Check) {
+        $prop = $Check.PSObject.Properties['Errors']
+        if ($null -ne $prop -and $null -ne $prop.Value) { $errors = @($prop.Value) }
+        if ($errors.Count -eq 0) {
+            $outProp = $Check.PSObject.Properties['Output']
+            if ($null -ne $outProp -and -not [string]::IsNullOrWhiteSpace([string]$outProp.Value)) {
+                $errors = @(Get-SetupValidationMessages -Text ([string]$outProp.Value) -Prefix 'ERROR:')
+            }
+        }
+    }
+    $first = ''
+    if ($errors.Count -gt 0) { $first = [string]$errors[0] }
+    $idx = Get-SetupTabIndexForValidationError -Message $first
+    if ($null -ne $script:SetupTabs -and $script:SetupTabs.Items.Count -gt 0) {
+        if ($idx -ge 0 -and $idx -lt $script:SetupTabs.Items.Count) { $script:SetupTabs.SelectedIndex = $idx }
+    }
+    return $idx
+}
+
+function Show-SetupValidationDialog {
+    <# Copy-enabled modal dialog for validation results. Returns true only when Save anyway is selected. #>
+    param([string]$Title, [string]$Heading, [string]$Text, [switch]$ShowSaveAnyway)
+    $dialogXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configuration validation" Height="440" Width="700" MinHeight="300" MinWidth="480"
+        WindowStartupLocation="CenterOwner" Background="#F1F4F8" FontFamily="Segoe UI" FontSize="13"
+        UseLayoutRounding="True">
+  <Window.Resources>
+    <Style x:Key="DlgBtn" TargetType="Button">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="#1F2D3D"/>
+      <Setter Property="BorderBrush" Value="#C7D2DE"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <TextBlock x:Name="SetupDialogHeading" Grid.Row="0" FontSize="14" FontWeight="SemiBold" Foreground="#17324D" TextWrapping="Wrap" Margin="0,0,0,10"/>
+    <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#DCE3EB" BorderThickness="1" CornerRadius="6" Padding="8">
+      <TextBox x:Name="SetupDialogText" IsReadOnly="True" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="12" Foreground="#1F2D3D" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+    </Border>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="SetupDialogCopy" Content="Copy" Style="{StaticResource DlgBtn}" MinWidth="80" Margin="0,0,8,0"/>
+      <Button x:Name="SetupDialogExtra" Content="Save anyway" Style="{StaticResource DlgBtn}" MinWidth="110" Margin="0,0,8,0" Visibility="Collapsed"/>
+      <Button x:Name="SetupDialogOk" Content="OK" Style="{StaticResource DlgBtn}" MinWidth="80" IsDefault="True" IsCancel="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
+'@
+    $xmlReader = [System.Xml.XmlReader]::Create((New-Object System.IO.StringReader($dialogXaml)))
+    try { $dlg = [System.Windows.Markup.XamlReader]::Load($xmlReader) } finally { $xmlReader.Close() }
+    $script:SetupDialogAccepted = $false
+    $script:SetupActiveDialog = $dlg
+    $script:SetupActiveDialogText = $dlg.FindName('SetupDialogText')
+    $headingBlock = $dlg.FindName('SetupDialogHeading')
+    $copyButton = $dlg.FindName('SetupDialogCopy')
+    $extraButton = $dlg.FindName('SetupDialogExtra')
+    $okButton = $dlg.FindName('SetupDialogOk')
+    $dlg.Title = $Title
+    $headingBlock.Text = $Heading
+    $script:SetupActiveDialogText.Text = $Text
+    if ($ShowSaveAnyway) {
+        $extraButton.Visibility = [System.Windows.Visibility]::Visible
+        $extraButton.IsDefault = $true
+        $okButton.Content = 'Cancel'
+        $okButton.IsDefault = $false
+    } else {
+        $extraButton.Visibility = [System.Windows.Visibility]::Collapsed
+        $okButton.Content = 'OK'
+        $okButton.IsDefault = $true
+    }
+    $copyButton.Add_Click({
+        param($sender, $e)
+        try {
+            [System.Windows.Clipboard]::SetText([string]$script:SetupActiveDialogText.Text)
+            $sender.Content = 'Copied'
+        } catch {
+            $sender.Content = 'Copy failed'
+        }
+    })
+    $okButton.Add_Click({
+        param($sender, $e)
+        if ($null -ne $script:SetupActiveDialog) { $script:SetupActiveDialog.DialogResult = $false }
+    })
+    $extraButton.Add_Click({
+        param($sender, $e)
+        $script:SetupDialogAccepted = $true
+        if ($null -ne $script:SetupActiveDialog) { $script:SetupActiveDialog.DialogResult = $true }
+    })
+    try { $dlg.Owner = $script:Window } catch { }
+    $null = $dlg.ShowDialog()
+    $script:SetupActiveDialog = $null
+    $script:SetupActiveDialogText = $null
+    return [bool]$script:SetupDialogAccepted
+}
+
 function Test-SetupConfigText {
-    <# Writes the candidate JSON to a temp file and runs M365-Onboarding-GUI.ps1 -CheckConfig when found beside this script. #>
+    <# Writes the candidate JSON to a temp file and runs M365-Onboarding-GUI.ps1 -CheckConfig when found beside this script. Returns sanitized output plus parsed errors/warnings. #>
     param([string]$JsonText)
     $tempFile = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), ('onboarding_setup_' + [guid]::NewGuid().ToString('N') + '.json'))
     try {
         [System.IO.File]::WriteAllText($tempFile, $JsonText, [System.Text.UTF8Encoding]::new($false))
         $mainScript = Join-Path $PSScriptRoot 'M365-Onboarding-GUI.ps1'
         if (-not (Test-Path -LiteralPath $mainScript)) {
-            return [pscustomobject]@{ Ok = $true; Output = 'JSON saved; main tool not found beside setup.ps1 so -CheckConfig validation was skipped.'; UsedTool = $false }
+            return [pscustomobject]@{ Ok = $true; Output = 'JSON saved; main tool not found beside setup.ps1 so -CheckConfig validation was skipped.'; Errors = @(); Warnings = @(); UsedTool = $false }
         }
         $exe = (Get-Process -Id $PID).Path
         $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -2237,18 +2513,150 @@ function Test-SetupConfigText {
         $stderrTask = $proc.StandardError.ReadToEndAsync()
         if (-not $proc.WaitForExit(30000)) {
             try { $proc.Kill() } catch { }
-            return [pscustomobject]@{ Ok = $false; Output = 'Configuration validation timed out after 30 seconds.'; UsedTool = $true }
+            $timeoutText = 'Configuration validation timed out after 30 seconds.'
+            return [pscustomobject]@{ Ok = $false; Output = $timeoutText; Errors = @($timeoutText); Warnings = @(); UsedTool = $true }
         }
         $outText = ($stdoutTask.Result + [Environment]::NewLine + $stderrTask.Result).Trim()
-        if ($proc.ExitCode -eq 0) {
-            return [pscustomobject]@{ Ok = $true; Output = $outText; UsedTool = $true }
+        $cleanOutput = Format-SetupValidationOutput -Text $outText -TempPath $tempFile
+        $errorMessages = @(Get-SetupValidationMessages -Text $outText -Prefix 'ERROR:')
+        $warningMessages = @(Get-SetupValidationMessages -Text $outText -Prefix 'WARN:')
+        $ok = ($proc.ExitCode -eq 0)
+        if (-not $ok -and $errorMessages.Count -eq 0) {
+            if ([string]::IsNullOrWhiteSpace($cleanOutput)) {
+                $cleanOutput = 'Configuration validation failed without returning any details.'
+            }
+            $errorMessages = @($cleanOutput -split '\r?\n' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         }
-        return [pscustomobject]@{ Ok = $false; Output = $outText; UsedTool = $true }
+        return [pscustomobject]@{ Ok = $ok; Output = $cleanOutput; Errors = $errorMessages; Warnings = $warningMessages; UsedTool = $true }
     } catch {
-        return [pscustomobject]@{ Ok = $false; Output = ('Validation could not run: {0}' -f $_.Exception.Message); UsedTool = $false }
+        $failureText = 'Validation could not run: {0}' -f $_.Exception.Message
+        return [pscustomobject]@{ Ok = $false; Output = $failureText; Errors = @($failureText); Warnings = @(); UsedTool = $false }
     } finally {
         try { if (Test-Path -LiteralPath $tempFile) { Remove-Item -LiteralPath $tempFile -Force } } catch { }
     }
+}
+
+function Backup-SetupConfigFile {
+    <# Copies an existing configuration file to a timestamped .bak beside it before Save replaces the file. #>
+    param([string]$TargetPath)
+    if ([string]::IsNullOrWhiteSpace($TargetPath)) { return '' }
+    if (-not [System.IO.File]::Exists($TargetPath)) { return '' }
+    try {
+        $dir = Split-Path -Parent $TargetPath
+        $name = [System.IO.Path]::GetFileName($TargetPath)
+        $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+        $backupPath = Join-Path $dir ('{0}.{1}.bak' -f $name, $stamp)
+        $n = 2
+        while ([System.IO.File]::Exists($backupPath)) {
+            $backupPath = Join-Path $dir ('{0}.{1}-{2}.bak' -f $name, $stamp, $n)
+            $n++
+        }
+        [System.IO.File]::Copy($TargetPath, $backupPath, $false)
+        return $backupPath
+    } catch {
+        return ''
+    }
+}
+
+function Get-SetupRemovalDetails {
+    <# Describes what else in the configuration references the selected list entry, for the removal confirmation prompt. #>
+    param([string]$Kind, [int]$Index)
+    if ($null -eq $script:Model) { return '' }
+    $notes = [System.Collections.Generic.List[string]]::new()
+    $kindKey = ([string]$Kind).Trim().ToLowerInvariant()
+    switch ($kindKey) {
+        'username format' {
+            $formats = @($script:Model['username']['formats'])
+            if ($Index -lt 0 -or $Index -ge $formats.Count) { return '' }
+            if (Get-MapBool $formats[$Index] 'enabled' $true) {
+                $enabled = @($formats | Where-Object { Get-MapBool $_ 'enabled' $true })
+                if ($enabled.Count -le 1) { $notes.Add('This is the only enabled username format; validation requires at least one enabled format.') }
+            }
+        }
+        'usage location' {
+            $items = @($script:Model['usageLocations'])
+            if ($Index -lt 0 -or $Index -ge $items.Count) { return '' }
+            $code = Get-MapText $items[$Index] 'code'
+            if ($items.Count -le 1) { $notes.Add('At least one usage location is required.') }
+            if (Get-MapBool $items[$Index] 'default' $false) { $notes.Add('It is marked as the default usage location.') }
+            if ((Get-MapText $script:Model['organization'] 'defaultUsageLocation') -ieq $code) { $notes.Add('It is the organization default usage location.') }
+            $using = @()
+            foreach ($l in @($script:Model['locations'])) {
+                if ((Get-MapText $l 'usageLocation') -ieq $code) { $using += ('location "{0}" ({1})' -f (Get-MapText $l 'id'), (Get-MapText $l 'name')) }
+            }
+            if ($using.Count -gt 0) { $notes.Add('Used by ' + ($using -join ', ') + '.') }
+        }
+        'location' {
+            $locs = @($script:Model['locations'])
+            if ($Index -lt 0 -or $Index -ge $locs.Count) { return '' }
+            $id = Get-MapText $locs[$Index] 'id'
+            if ($locs.Count -le 1) { $notes.Add('At least one location is required.') }
+            if ((Get-MapText $script:Model['defaults'] 'locationId') -ieq $id) { $notes.Add('It is the default location in Defaults.') }
+            $using = @()
+            foreach ($d in @($script:Model['departments'])) {
+                if ((Get-MapText $d 'defaultLocationId') -ieq $id) { $using += ('department "{0}"' -f (Get-MapText $d 'id')) }
+            }
+            if ($using.Count -gt 0) { $notes.Add('Used as the default location by ' + ($using -join ', ') + '; those departments will need a new default location.') }
+        }
+        'license' {
+            $lics = @($script:Model['licenses'])
+            if ($Index -lt 0 -or $Index -ge $lics.Count) { return '' }
+            $key = Get-MapText $lics[$Index] 'key'
+            $using = @()
+            foreach ($d in @($script:Model['departments'])) {
+                if (@(Get-MapArray $d 'licenseKeys') -contains $key) { $using += ('department "{0}"' -f (Get-MapText $d 'id')) }
+            }
+            if ($using.Count -gt 0) { $notes.Add('Used as a default license by ' + ($using -join ', ') + '; the configuration will fail validation until those department defaults are updated.') }
+        }
+        'group' {
+            $grps = @($script:Model['groups'])
+            if ($Index -lt 0 -or $Index -ge $grps.Count) { return '' }
+            $key = Get-MapText $grps[$Index] 'key'
+            $refs = @()
+            foreach ($d in @($script:Model['departments'])) {
+                if (@(Get-MapArray $d 'groupKeys') -contains $key) { $refs += ('department "{0}"' -f (Get-MapText $d 'id')) }
+            }
+            $opt = $script:Model['options']
+            foreach ($optName in @('contractor', 'copyAccess')) {
+                $block = Get-MapValue $opt $optName $null
+                foreach ($prop in @('excludeGroupKeys', 'extraGroupKeys')) {
+                    if (@(Get-MapArray $block $prop) -contains $key) { $refs += ('options.{0}.{1}' -f $optName, $prop) }
+                }
+            }
+            if ($refs.Count -gt 0) { $notes.Add('Referenced by ' + ($refs -join ', ') + '; the configuration will fail validation until those references are removed.') }
+        }
+        'department' {
+            $depts = @($script:Model['departments'])
+            if ($Index -lt 0 -or $Index -ge $depts.Count) { return '' }
+            $id = Get-MapText $depts[$Index] 'id'
+            if ($depts.Count -le 1) { $notes.Add('At least one department is required.') }
+            if ((Get-MapText $script:Model['defaults'] 'departmentId') -ieq $id) { $notes.Add('It is the default department in Defaults.') }
+        }
+    }
+    return ($notes -join ' ')
+}
+
+function Confirm-SetupRemoval {
+    <# Asks the operator to confirm removing the selected catalog entry or item. #>
+    param([string]$Kind, [int]$Index, [string]$Label)
+    $details = Get-SetupRemovalDetails -Kind $Kind -Index $Index
+    $text = ('Remove {0} "{1}"?' -f $Kind, $Label)
+    if (-not [string]::IsNullOrWhiteSpace($details)) { $text += ([Environment]::NewLine + [Environment]::NewLine + $details) }
+    $text += ([Environment]::NewLine + [Environment]::NewLine + 'The change is kept in this window until Save is selected.')
+    $answer = [System.Windows.MessageBox]::Show($script:Window, $text, 'Confirm removal', 'YesNo', 'Warning')
+    return ($answer -eq [System.Windows.MessageBoxResult]::Yes)
+}
+
+function Confirm-SetupUnsavedChanges {
+    <# Prompts Save / Discard / Cancel when there are unsaved edits. Returns true when the caller may continue. #>
+    param([string]$Action = 'continuing')
+    if (-not $script:HasUnsavedChanges) { return $true }
+    $text = ('You have unsaved changes in this configuration. Save them before {0}?' -f $Action) + [Environment]::NewLine + [Environment]::NewLine + 'Yes = Save changes' + [Environment]::NewLine + 'No = Discard changes' + [Environment]::NewLine + 'Cancel = Return to the editor'
+    $answer = [System.Windows.MessageBox]::Show($script:Window, $text, 'Unsaved changes', 'YesNoCancel', 'Warning')
+    if ($answer -eq [System.Windows.MessageBoxResult]::Cancel -or $answer -eq [System.Windows.MessageBoxResult]::None) { return $false }
+    if ($answer -eq [System.Windows.MessageBoxResult]::No) { return $true }
+    if ($answer -eq [System.Windows.MessageBoxResult]::Yes) { return [bool](Save-SetupConfig -TargetPath $script:ConfigPath) }
+    return $false
 }
 
 function Write-SetupConfigFile {
@@ -2277,19 +2685,29 @@ function Write-SetupConfigFile {
 
 function Save-SetupConfig {
     param([string]$TargetPath)
-    Sync-AllEditors
-    Update-ModelFromSimpleUi
-    $json = Get-JsonFromModel
+    $json = Get-SetupCurrentJson
     $script:JsonPreviewBox.Text = $json
     $check = Test-SetupConfigText -JsonText $json
     if (-not [bool]$check.Ok) {
-        $answer = [System.Windows.MessageBox]::Show($script:Window, ('Validation reported errors for the configuration:{0}{0}{1}{0}{0}Save anyway? The main tool may reject this configuration until it is fixed.' -f [Environment]::NewLine, [string]$check.Output), 'Configuration validation failed', 'YesNo', 'Warning')
-        if ($answer -ne [System.Windows.MessageBoxResult]::Yes) {
+        $tabIdx = Select-SetupTabForValidationErrors -Check $check
+        $tabName = Get-SetupTabName -Index $tabIdx
+        $heading = 'Validation reported errors for the configuration.'
+        if (-not [string]::IsNullOrWhiteSpace($tabName)) { $heading = ('Validation reported errors for the configuration. The {0} tab has been opened for the first error.' -f $tabName) }
+        $heading += ' Save anyway? The main tool may reject this configuration until it is fixed.'
+        $detail = [string]$check.Output
+        if ([string]::IsNullOrWhiteSpace($detail)) { $detail = 'No details were returned by the validation tool.' }
+        Set-Status ('Validation reported errors. The {0} tab has been opened.' -f $tabName)
+        $proceed = [bool](Show-SetupValidationDialog -Title 'Configuration validation failed' -Heading $heading -Text $detail -ShowSaveAnyway)
+        if (-not $proceed) {
             Set-Status 'Save cancelled - fix the validation errors and try again.'
             return $false
         }
     }
+    $targetExisted = $false
+    try { $targetExisted = [System.IO.File]::Exists([System.IO.Path]::GetFullPath($TargetPath)) } catch { $targetExisted = $false }
+    $backupPath = ''
     try {
+        $backupPath = Backup-SetupConfigFile -TargetPath $TargetPath
         $TargetPath = Write-SetupConfigFile -TargetPath $TargetPath -JsonText ($json + [Environment]::NewLine)
     } catch {
         Set-Status ('Could not save {0}: {1}' -f $TargetPath, $_.Exception.Message)
@@ -2298,8 +2716,15 @@ function Save-SetupConfig {
     }
     $script:ConfigPath = $TargetPath
     $script:ConfigPathText.Text = ('Configuration: {0}' -f $TargetPath)
+    Set-SetupDirtyState -Dirty $false
     $summary = if ([bool]$check.Ok) { 'Configuration saved and validated.' } else { 'Configuration saved with validation warnings.' }
-    Set-Status ('{0} {1}' -f $summary, $TargetPath)
+    $statusText = '{0} {1}' -f $summary, $TargetPath
+    if (-not [string]::IsNullOrWhiteSpace($backupPath)) {
+        $statusText += (' Backup: {0}' -f [System.IO.Path]::GetFileName($backupPath))
+    } elseif ($targetExisted) {
+        $statusText += ' Warning: the previous file could not be backed up.'
+    }
+    Set-Status $statusText
     return $true
 }
 
@@ -2314,6 +2739,7 @@ function Open-SetupConfigFile {
         $script:ConfigPathText.Text = ('Configuration: {0} (new)' -f $script:ConfigPath)
         $script:IsLoadingLists = $true
         try { Load-ConfigIntoUi } finally { $script:IsLoadingLists = $false }
+        Set-SetupDirtyState -Dirty $false
         return $true
     }
     try {
@@ -2327,6 +2753,7 @@ function Open-SetupConfigFile {
         $script:IsLoadingLists = $true
         try { Load-ConfigIntoUi } finally { $script:IsLoadingLists = $false }
         Set-Status ('Loaded {0}. Edit the sections and select Save to write changes.' -f $script:ConfigPath)
+        Set-SetupDirtyState -Dirty $false
         return $true
     } catch {
         if (-not $ValidateOnly) {
@@ -2395,6 +2822,7 @@ function Update-TenantLicenseUi {
                 [void]$line.ColumnDefinitions.Add($cd)
             }
             $cb = New-Object System.Windows.Controls.CheckBox
+            $cb.Name = ('TenantLicense_' + [guid]::NewGuid().ToString('N'))
             $cb.Tag = $sku
             $cb.IsChecked = ($null -ne $catalogLicense)
             $cb.IsEnabled = [bool]$row.Assignable
@@ -2452,6 +2880,7 @@ function Set-SetupTenantLicenseChecked {
         $key = Add-SetupCatalogLicenseForTenantSku -Model $script:Model -SkuPartNumber $SkuPartNumber
         Update-ListSources
         if ($key) { Set-Status ('Added {0} ({1}) to the license catalog. Check it in a department to assign it during onboarding.' -f $SkuPartNumber, $key) }
+        Update-SetupDirtyStateOnEdit
     } else {
         $lic = Get-SetupCatalogLicenseBySku -Model $script:Model -SkuPartNumber $SkuPartNumber
         if ($null -ne $lic) {
@@ -2464,6 +2893,7 @@ function Set-SetupTenantLicenseChecked {
             }
             Update-ListSources
             Set-Status ('Removed {0} ({1}) from the license catalog.' -f $SkuPartNumber, $key)
+            Update-SetupDirtyStateOnEdit
         } else {
             Update-ListSources
         }
@@ -2511,6 +2941,49 @@ $script:UsageCountryCombo.Add_LostFocus({
         if ($script:IsLoadingLists -or $script:SuppressCountryFilter) { return }
         Update-SetupSelectedUsageLocation
     })
+$script:UsageDefaultCheck.Add_Checked({
+        if ($script:IsLoadingLists -or $script:SuppressDirtyTracking -or $script:SuppressUsageDefaultEvents -or $null -eq $script:Model) { return }
+        $idx = [int]$script:UsageList.SelectedIndex
+        $items = @($script:Model['usageLocations'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        Set-SetupUsageDefaultFlag -Index $idx -IsDefault $true
+        Update-ListSources
+        $script:UsageList.SelectedIndex = $idx
+        Set-Status 'Default usage location changed. Only one usage location is marked as the default.'
+        Update-SetupDirtyStateOnEdit
+    })
+$script:UsageDefaultCheck.Add_Unchecked({
+        if ($script:IsLoadingLists -or $script:SuppressDirtyTracking -or $script:SuppressUsageDefaultEvents -or $null -eq $script:Model) { return }
+        $idx = [int]$script:UsageList.SelectedIndex
+        $items = @($script:Model['usageLocations'])
+        if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        Set-SetupUsageDefaultFlag -Index $idx -IsDefault $false
+        Update-ListSources
+        $script:UsageList.SelectedIndex = $idx
+        $stillDefault = @($items | Where-Object { Get-MapBool $_ 'default' $false }).Count
+        if ($stillDefault -eq 0) { Set-Status 'No usage location is marked as the default; validation will warn and use the first entry.' } else { Set-Status 'Default usage location cleared for this row.' }
+        Update-SetupDirtyStateOnEdit
+    })
+$script:SetupDirtyTextChangedHandler = [System.Windows.Controls.TextChangedEventHandler]{
+    param($sender, $e)
+    if ($null -ne $sender -and ([string]$sender.Name -eq 'JsonPreviewBox')) { return }
+    Update-SetupDirtyStateOnEdit
+}
+$script:SetupDirtySelectionChangedHandler = [System.Windows.Controls.SelectionChangedEventHandler]{
+    param($sender, $e)
+    if ($sender -isnot [System.Windows.Controls.ComboBox]) { return }
+    Update-SetupDirtyStateOnEdit
+}
+$script:SetupDirtyToggleHandler = [System.Windows.RoutedEventHandler]{
+    param($sender, $e)
+    if ($null -ne $sender -and ([string]$sender.Name) -like 'TenantLicense_*') { return }
+    if ($script:SuppressTenantEvents) { return }
+    Update-SetupDirtyStateOnEdit
+}
+$script:Window.AddHandler([System.Windows.Controls.Primitives.TextBoxBase]::TextChangedEvent, $script:SetupDirtyTextChangedHandler)
+$script:Window.AddHandler([System.Windows.Controls.Primitives.Selector]::SelectionChangedEvent, $script:SetupDirtySelectionChangedHandler)
+$script:Window.AddHandler([System.Windows.Controls.Primitives.ToggleButton]::CheckedEvent, $script:SetupDirtyToggleHandler)
+$script:Window.AddHandler([System.Windows.Controls.Primitives.ToggleButton]::UncheckedEvent, $script:SetupDirtyToggleHandler)
 $script:TenantLicensesButton.Add_Click({ Connect-SetupTenantLicenses })
 $script:FormatList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-FormatEditor } })
 $script:UsageList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-UsageEditor } })
@@ -2522,12 +2995,15 @@ $script:DeptList.Add_SelectionChanged({ if (-not $script:IsLoadingLists) { Load-
 $script:FormatAddButton.Add_Click({
         Sync-FormatEditor
         $formats = @($script:Model['username']['formats'])
-        $formats += [ordered]@{ id = 'new-format'; label = 'New format'; pattern = '{first}.{last}'; enabled = $true }
+        $existingIds = @($formats | ForEach-Object { Get-MapText $_ 'id' })
+        $newId = Get-SetupUniqueValue -Existing $existingIds -Base 'new-format'
+        $formats += [ordered]@{ id = $newId; label = 'New format'; pattern = '{first}.{last}'; enabled = $true }
         $script:Model['username']['formats'] = @($formats)
         Update-ListSources
         $script:FormatList.SelectedIndex = $formats.Count - 1
         Load-FormatEditor
-        Set-Status 'Format added. Edit the fields and select Update selected.'
+        Set-Status ('Format added ({0}). Edit the fields and select Update selected.' -f $newId)
+        Update-SetupDirtyStateOnEdit
     })
 $script:FormatUpdateButton.Add_Click({
         $idx = [int]$script:FormatList.SelectedIndex
@@ -2535,11 +3011,15 @@ $script:FormatUpdateButton.Add_Click({
         Update-ListSources
         if ($idx -ge 0) { $script:FormatList.SelectedIndex = $idx; Load-FormatEditor }
         Set-Status 'Format updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:FormatRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:FormatList.SelectedIndex
         $formats = @($script:Model['username']['formats'])
         if ($idx -lt 0 -or $idx -ge $formats.Count) { return }
+        $label = Get-MapText $formats[$idx] 'id'
+        if (-not (Confirm-SetupRemoval -Kind 'username format' -Index $idx -Label $label)) { Set-Status 'Format removal cancelled.'; return }
         $keep = @()
         for ($i = 0; $i -lt $formats.Count; $i++) { if ($i -ne $idx) { $keep += $formats[$i] } }
         $script:Model['username']['formats'] = @($keep)
@@ -2547,6 +3027,7 @@ $script:FormatRemoveButton.Add_Click({
         $script:FormatList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-FormatEditor
         Set-Status 'Format removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:UsageAddButton.Add_Click({
@@ -2559,6 +3040,7 @@ $script:UsageAddButton.Add_Click({
         $script:UsageList.SelectedIndex = $items.Count - 1
         Load-UsageEditor
         Set-Status ('Usage location added ({0}). Select a country in the searchable list to change it.' -f [string]$nextCountry.Label)
+        Update-SetupDirtyStateOnEdit
     })
 $script:UsageUpdateButton.Add_Click({
         $idx = [int]$script:UsageList.SelectedIndex
@@ -2566,28 +3048,36 @@ $script:UsageUpdateButton.Add_Click({
         Update-ListSources
         if ($idx -ge 0) { $script:UsageList.SelectedIndex = $idx; Load-UsageEditor }
         Set-Status 'Usage location updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:UsageRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:UsageList.SelectedIndex
         $items = @($script:Model['usageLocations'])
         if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        $label = Get-MapText $items[$idx] 'code'
+        if (-not (Confirm-SetupRemoval -Kind 'usage location' -Index $idx -Label $label)) { Set-Status 'Usage location removal cancelled.'; return }
         $keep = @(); for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $idx) { $keep += $items[$i] } }
         $script:Model['usageLocations'] = @($keep)
         Update-ListSources
         $script:UsageList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-UsageEditor
         Set-Status 'Usage location removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:LocationAddButton.Add_Click({
         Sync-LocationEditor
         $items = @($script:Model['locations'])
-        $items += [ordered]@{ id = 'new-location'; name = 'New location'; usageLocation = 'US'; office = ''; companyName = ''; streetAddress = ''; city = ''; state = ''; postalCode = ''; country = ''; phone = ''; preferredLanguage = 'en-US' }
+        $newId = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'id' })) -Base 'new-location'
+        $newName = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'name' })) -Base 'New location' -Separator ' '
+        $items += [ordered]@{ id = $newId; name = $newName; usageLocation = 'US'; office = ''; companyName = ''; streetAddress = ''; city = ''; state = ''; postalCode = ''; country = ''; phone = ''; preferredLanguage = 'en-US' }
         $script:Model['locations'] = @($items)
         Update-ListSources
         $script:LocationList.SelectedIndex = $items.Count - 1
         Load-LocationEditor
-        Set-Status 'Location added.'
+        Set-Status ('Location added ({0}).' -f $newId)
+        Update-SetupDirtyStateOnEdit
     })
 $script:LocationUpdateButton.Add_Click({
         $idx = [int]$script:LocationList.SelectedIndex
@@ -2595,29 +3085,36 @@ $script:LocationUpdateButton.Add_Click({
         Update-ListSources
         if ($idx -ge 0) { $script:LocationList.SelectedIndex = $idx; Load-LocationEditor }
         Set-Status 'Location updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:LocationRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:LocationList.SelectedIndex
         $items = @($script:Model['locations'])
         if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        $label = Get-MapText $items[$idx] 'id'
+        if (-not (Confirm-SetupRemoval -Kind 'location' -Index $idx -Label $label)) { Set-Status 'Location removal cancelled.'; return }
         $keep = @(); for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $idx) { $keep += $items[$i] } }
         $script:Model['locations'] = @($keep)
         Update-ListSources
         $script:LocationList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-LocationEditor
         Set-Status 'Location removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:LicenseAddButton.Add_Click({
         Sync-LicenseEditor
         $items = @($script:Model['licenses'])
-        $items += [ordered]@{ key = 'new-license'; displayName = 'New license'; skuPartNumber = ''; disabledPlans = @() }
+        $newKey = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'key' })) -Base 'new-license'
+        $items += [ordered]@{ key = $newKey; displayName = 'New license'; skuPartNumber = ''; disabledPlans = @() }
         $script:Model['licenses'] = @($items)
         Update-ListSources
         $script:LicenseList.SelectedIndex = $items.Count - 1
         Load-LicenseEditor
         Update-TenantLicenseUi
-        Set-Status 'License added.'
+        Set-Status ('License added ({0}).' -f $newKey)
+        Update-SetupDirtyStateOnEdit
     })
 $script:LicenseUpdateButton.Add_Click({
         $idx = [int]$script:LicenseList.SelectedIndex
@@ -2626,11 +3123,15 @@ $script:LicenseUpdateButton.Add_Click({
         if ($idx -ge 0) { $script:LicenseList.SelectedIndex = $idx; Load-LicenseEditor }
         Update-TenantLicenseUi
         Set-Status 'License updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:LicenseRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:LicenseList.SelectedIndex
         $items = @($script:Model['licenses'])
         if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        $label = Get-MapText $items[$idx] 'key'
+        if (-not (Confirm-SetupRemoval -Kind 'license' -Index $idx -Label $label)) { Set-Status 'License removal cancelled.'; return }
         $keep = @(); for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $idx) { $keep += $items[$i] } }
         $script:Model['licenses'] = @($keep)
         Update-ListSources
@@ -2638,17 +3139,20 @@ $script:LicenseRemoveButton.Add_Click({
         Load-LicenseEditor
         Update-TenantLicenseUi
         Set-Status 'License removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:GroupAddButton.Add_Click({
         Sync-GroupEditor
         $items = @($script:Model['groups'])
-        $items += [ordered]@{ key = 'new-group'; displayName = 'New group'; id = '' }
+        $newKey = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'key' })) -Base 'new-group'
+        $items += [ordered]@{ key = $newKey; displayName = 'New group'; id = '' }
         $script:Model['groups'] = @($items)
         Update-ListSources
         $script:GroupList.SelectedIndex = $items.Count - 1
         Load-GroupEditor
-        Set-Status 'Group added.'
+        Set-Status ('Group added ({0}).' -f $newKey)
+        Update-SetupDirtyStateOnEdit
     })
 $script:GroupUpdateButton.Add_Click({
         $idx = [int]$script:GroupList.SelectedIndex
@@ -2656,28 +3160,36 @@ $script:GroupUpdateButton.Add_Click({
         Update-ListSources
         if ($idx -ge 0) { $script:GroupList.SelectedIndex = $idx; Load-GroupEditor }
         Set-Status 'Group updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:GroupRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:GroupList.SelectedIndex
         $items = @($script:Model['groups'])
         if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        $label = Get-MapText $items[$idx] 'key'
+        if (-not (Confirm-SetupRemoval -Kind 'group' -Index $idx -Label $label)) { Set-Status 'Group removal cancelled.'; return }
         $keep = @(); for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $idx) { $keep += $items[$i] } }
         $script:Model['groups'] = @($keep)
         Update-ListSources
         $script:GroupList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-GroupEditor
         Set-Status 'Group removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:DeptAddButton.Add_Click({
         Sync-DeptEditor
         $items = @($script:Model['departments'])
-        $items += [ordered]@{ id = 'new-department'; name = 'New department'; defaultLocationId = ''; jobTitles = @(); defaultJobTitle = ''; licenseKeys = @(); groupKeys = @(); licenseSkuPartNumbers = @() }
+        $newId = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'id' })) -Base 'new-department'
+        $newName = Get-SetupUniqueValue -Existing @(@($items | ForEach-Object { Get-MapText $_ 'name' })) -Base 'New department' -Separator ' '
+        $items += [ordered]@{ id = $newId; name = $newName; defaultLocationId = ''; jobTitles = @(); defaultJobTitle = ''; licenseKeys = @(); groupKeys = @(); licenseSkuPartNumbers = @() }
         $script:Model['departments'] = @($items)
         Update-ListSources
         $script:DeptList.SelectedIndex = $items.Count - 1
         Load-DeptEditor
-        Set-Status 'Department added.'
+        Set-Status ('Department added ({0}).' -f $newId)
+        Update-SetupDirtyStateOnEdit
     })
 $script:DeptUpdateButton.Add_Click({
         $idx = [int]$script:DeptList.SelectedIndex
@@ -2685,17 +3197,22 @@ $script:DeptUpdateButton.Add_Click({
         Update-ListSources
         if ($idx -ge 0) { $script:DeptList.SelectedIndex = $idx; Load-DeptEditor }
         Set-Status 'Department updated.'
+        Update-SetupDirtyStateOnEdit
     })
 $script:DeptRemoveButton.Add_Click({
+        Sync-AllEditors
         $idx = [int]$script:DeptList.SelectedIndex
         $items = @($script:Model['departments'])
         if ($idx -lt 0 -or $idx -ge $items.Count) { return }
+        $label = Get-MapText $items[$idx] 'id'
+        if (-not (Confirm-SetupRemoval -Kind 'department' -Index $idx -Label $label)) { Set-Status 'Department removal cancelled.'; return }
         $keep = @(); for ($i = 0; $i -lt $items.Count; $i++) { if ($i -ne $idx) { $keep += $items[$i] } }
         $script:Model['departments'] = @($keep)
         Update-ListSources
         $script:DeptList.SelectedIndex = [Math]::Min($idx, $keep.Count - 1)
         Load-DeptEditor
         Set-Status 'Department removed.'
+        Update-SetupDirtyStateOnEdit
     })
 
 $script:LoadButton.Add_Click({
@@ -2708,9 +3225,16 @@ $script:LoadButton.Add_Click({
             if ($dir -and (Test-Path -LiteralPath $dir)) { $dlg.InitialDirectory = $dir }
         } catch { }
         try { $ok = [bool]$dlg.ShowDialog($script:Window) } catch { $ok = [bool]$dlg.ShowDialog() }
-        if ($ok) { $null = Open-SetupConfigFile -Path ([string]$dlg.FileName) }
+        if ($ok) {
+            $chosenPath = [string]$dlg.FileName
+            if (-not (Confirm-SetupUnsavedChanges -Action ('opening {0}' -f [System.IO.Path]::GetFileName($chosenPath)))) { return }
+            $null = Open-SetupConfigFile -Path $chosenPath
+        }
     })
-$script:FooterReloadButton.Add_Click({ $null = Open-SetupConfigFile -Path $script:ConfigPath })
+$script:FooterReloadButton.Add_Click({
+        if (-not (Confirm-SetupUnsavedChanges -Action 'reloading the configuration')) { return }
+        $null = Open-SetupConfigFile -Path $script:ConfigPath
+    })
 $script:SaveButton.Add_Click({ $null = Save-SetupConfig -TargetPath $script:ConfigPath })
 $script:FooterSaveButton.Add_Click({ $null = Save-SetupConfig -TargetPath $script:ConfigPath })
 $script:SaveAsButton.Add_Click({
@@ -2728,27 +3252,36 @@ $script:SaveAsButton.Add_Click({
         if ($ok) { $null = Save-SetupConfig -TargetPath ([string]$dlg.FileName) }
     })
 $script:RefreshPreviewButton.Add_Click({
-        Sync-AllEditors
-        Update-ModelFromSimpleUi
-        $script:JsonPreviewBox.Text = Get-JsonFromModel
+        $script:JsonPreviewBox.Text = Get-SetupCurrentJson
         Set-Status 'JSON preview refreshed.'
     })
 $script:ValidateButton.Add_Click({
-        Sync-AllEditors
-        Update-ModelFromSimpleUi
-        $json = Get-JsonFromModel
+        $json = Get-SetupCurrentJson
         $script:JsonPreviewBox.Text = $json
         $check = Test-SetupConfigText -JsonText $json
+        $detail = [string]$check.Output
+        if ([string]::IsNullOrWhiteSpace($detail)) { $detail = 'No details were returned by the validation tool.' }
         if ([bool]$check.Ok) {
+            $warnings = @()
+            if ($null -ne $check.PSObject.Properties['Warnings'] -and $null -ne $check.Warnings) { $warnings = @($check.Warnings) }
+            $heading = 'Configuration is valid.'
+            if ($warnings.Count -gt 0) { $heading = 'Configuration is valid with warnings.' }
             Set-Status 'Validation passed.'
-            [System.Windows.MessageBox]::Show($script:Window, ('Configuration is valid.{0}{0}{1}' -f [Environment]::NewLine, [string]$check.Output), 'Configuration valid', 'OK', 'Information') | Out-Null
+            $null = Show-SetupValidationDialog -Title 'Configuration valid' -Heading $heading -Text $detail
         } else {
-            Set-Status 'Validation failed.'
-            [System.Windows.MessageBox]::Show($script:Window, ('Configuration validation failed:{0}{0}{1}' -f [Environment]::NewLine, [string]$check.Output), 'Configuration invalid', 'OK', 'Warning') | Out-Null
+            $tabIdx = Select-SetupTabForValidationErrors -Check $check
+            $tabName = Get-SetupTabName -Index $tabIdx
+            Set-Status ('Validation failed. The {0} tab has been opened for the first error.' -f $tabName)
+            $heading = ('Configuration validation failed. The {0} tab has been opened for the first error.' -f $tabName)
+            $null = Show-SetupValidationDialog -Title 'Configuration invalid' -Heading $heading -Text $detail
         }
     })
 $script:ValidatePreviewButton.Add_Click({
         try { [void]$script:ValidateButton.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } catch { }
+    })
+$script:Window.Add_Closing({
+        param($sender, $e)
+        if (-not (Confirm-SetupUnsavedChanges -Action 'closing the editor')) { $e.Cancel = $true }
     })
 
 if ($ValidateOnly) {

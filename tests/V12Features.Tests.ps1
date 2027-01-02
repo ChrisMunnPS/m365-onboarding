@@ -363,7 +363,7 @@ Describe 'v1.2.0 configuration options' {
 
     It 'keeps the schema, VERSION and CSV template in step with the current release' {
         $root = Split-Path $PSScriptRoot -Parent
-        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.5.2'
+        (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim() | Should -Be '1.6.0'
 
         $schema = Get-Content -LiteralPath (Join-Path $root 'onboarding-config.schema.json') -Raw | ConvertFrom-Json
         $optionNames = @($schema.properties.options.properties.PSObject.Properties.Name)

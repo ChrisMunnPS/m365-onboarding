@@ -5,6 +5,25 @@ All notable changes to **Microsoft 365 User Onboarding GUI** will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2027-01-02
+
+### Added
+- **Unique placeholder entries for list adds:** clicking **Add** in **Username formats**, **Locations**, **Licenses**, **Groups** or **Departments** now generates a placeholder that does not collide with existing entries. Ids and keys increment (`new-format`, `new-format-2`, `new-location-2`, `new-license-2`, `new-group-2`, `new-department-2`) and names increment (`New location 2`, `New department 2`), so repeated adds never create duplicate entries that fail `-CheckConfig` validation.
+- **Single default usage location:** checking **Default usage location** on a usage-location row clears the default flag on every other row, and the list marks the default with `(default)`. Unchecking clears that row; two defaults can no longer be saved.
+- **Removal confirmations with reference details:** removing an entry from any of the six lists asks for confirmation first. The message lists what references the entry or warns when it is the last required item (for example a department's default location, default license, group key, organization default usage location, location in use by departments, or the only enabled username format). Cancelling leaves the configuration unchanged.
+- **Unsaved-changes prompts and status indicator:** the editor tracks unsaved edits and shows **No unsaved changes** in green or **Unsaved changes** in amber in the status bar. Closing the window, reloading the current file, or loading another configuration while edits are pending prompts **Yes** (save), **No** (discard) or **Cancel** (return). If saving fails or validation is cancelled, the close or reload is also cancelled. Loading list editors and tenant licence UI refreshes do not mark the configuration dirty.
+- **Copy-enabled validation dialog:** **Validate** and failed **Save** attempts open a dedicated WPF dialog with **Copy** and **OK** buttons (plus **Save anyway** on save). The temporary file path and the `Config OK:`/`Config INVALID:` header are stripped from the displayed and copied text. Validation failures select the tab that owns the first error (Organization and defaults, Username, Locations, Licenses and groups, Departments, Options or JSON preview) and name it in the dialog heading.
+- **Automatic timestamped backups:** before **Save** overwrites an existing configuration, the previous file is copied beside it as `<name>.<yyyyMMdd-HHmmss>.bak` (with `-2`, `-3`, ... if needed). The save status names the backup file, or reports a warning if the backup could not be created; no backup is created for a new file.
+
+### Changed
+- `Save`, `Refresh JSON preview` and `Validate` now build the candidate JSON from the live editor model (`Get-SetupCurrentJson`) so pending edits are always validated and saved.
+- Version bumped to `1.6.0` (release date 2027-01-02) in `VERSION`, `$script:ToolVersion`, `$script:ReleaseDate`, header badge, About text, `.NOTES`, README, CHANGELOG and tests.
+
+### Tests
+- Added 9 tests to `tests/Setup.Tests.ps1` (now 29 tests) covering unique placeholder helpers and Add-button wiring, `Set-SetupUsageDefaultFlag` and default labels, validation output sanitizing and error/warning parsing, validation-error tab mapping, removal reference details and the six confirmation handlers, timestamped `.bak` backup creation and save ordering, dirty tracking/prompt wiring/status indicator, the Copy-enabled validation dialog and its callers, and sanitized `-ValidateOnly` failure output.
+- Updated release version assertions in `tests/Common.ps1`, `tests/V12Features.Tests.ps1` and `tests/Restore.Tests.ps1` for 1.6.0.
+- Full Pester suite: **341 passed, 0 failed, 0 skipped** across 9 test files. The setup UI harness under both PowerShell 7.7.1 and Windows PowerShell 5.1 verifies unique placeholders and confirmed removals, single-default usage locations, dirty tracking and status text, reload prompts for Cancel/Discard/Save, validation dialog content and tab selection, Save cancel/Save anyway, timestamped backups and removal reference messages.
+
 ## [1.5.2] - 2027-01-01
 
 ### Fixed

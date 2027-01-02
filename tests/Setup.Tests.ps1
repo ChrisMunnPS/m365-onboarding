@@ -433,9 +433,19 @@ Describe 'v1.5.x setup.ps1 country search, tenant licences and defaults' {
     }
 
     It 'sizes editor buttons to their content instead of fixed widths' {
-        $buttons = @([regex]::Matches($script:SetupText, '<Button\b[^>]*>'))
+        $dialogStart = $script:SetupText.IndexOf('function Show-SetupValidationDialog')
+        $dialogStart | Should -BeGreaterThan 0
+        $editorUi = $script:SetupText.Substring(0, $dialogStart)
+        $buttons = @([regex]::Matches($editorUi, '<Button\b[^>]*>'))
         $buttons.Count | Should -Be 27
         foreach ($b in $buttons) {
+            $tag = $b.Value
+            $tag | Should -Not -Match '\sWidth="'
+            $tag | Should -Match '\sMinWidth="\d+"'
+        }
+        $dialogButtons = @([regex]::Matches($script:SetupText.Substring($dialogStart), '<Button\b[^>]*>'))
+        $dialogButtons.Count | Should -Be 3
+        foreach ($b in $dialogButtons) {
             $tag = $b.Value
             $tag | Should -Not -Match '\sWidth="'
             $tag | Should -Match '\sMinWidth="\d+"'
@@ -443,5 +453,268 @@ Describe 'v1.5.x setup.ps1 country search, tenant licences and defaults' {
         $script:SetupText | Should -Match '<Button x:Name="TenantLicensesButton" Content="Load tenant licences"[^>]*MinWidth="170"'
         $script:SetupText | Should -Match '<Button x:Name="DeptUpdateButton" Content="Apply changes to selected department"[^>]*MinWidth="250"'
         $script:SetupText | Should -Match '<Button Grid\.Column="2" x:Name="FooterSaveButton" Content="Save configuration"[^>]*MinWidth="160"'
+    }
+}
+
+Describe 'v1.6.0 setup.ps1 editor safeguards' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Common.ps1')
+        $script:RepoRoot = Split-Path -Parent $PSScriptRoot
+        $script:SetupPath = Join-Path $script:RepoRoot 'setup.ps1'
+        $script:SamplePath = Join-Path $script:RepoRoot 'onboarding.config.json'
+        $script:HostExe = (Get-Process -Id $PID).Path
+        $script:SetupText = [System.IO.File]::ReadAllText($script:SetupPath)
+        Add-Type -AssemblyName PresentationCore
+
+        function Import-SetupFunctions {
+            param([string[]]$Names)
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:SetupPath, [ref]$tokens, [ref]$errors)
+            foreach ($name in $Names) {
+                $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+                if ($fn) { . ([scriptblock]::Create($fn.Extent.Text)) }
+            }
+        }
+    }
+
+    It 'generates unique placeholder ids and names for list adds' {
+        . Import-SetupFunctions -Names @('Get-SetupUniqueValue')
+        (Get-SetupUniqueValue -Existing @() -Base 'new-location') | Should -Be 'new-location'
+        (Get-SetupUniqueValue -Existing @('new-location') -Base 'new-location') | Should -Be 'new-location-2'
+        (Get-SetupUniqueValue -Existing @('NEW-LOCATION', 'new-location-2') -Base 'new-location') | Should -Be 'new-location-3'
+        (Get-SetupUniqueValue -Existing @('New department') -Base 'New department' -Separator ' ') | Should -Be 'New department 2'
+        (Get-SetupUniqueValue -Existing @('New department', 'New department 2') -Base 'New department' -Separator ' ') | Should -Be 'New department 3'
+
+        @([regex]::Matches($script:SetupText, 'Get-SetupUniqueValue -Existing')).Count | Should -Be 7
+        foreach ($button in @('FormatAddButton', 'LocationAddButton', 'LicenseAddButton', 'GroupAddButton', 'DeptAddButton')) {
+            $marker = '$script:{0}.Add_Click' -f $button
+            $start = $script:SetupText.IndexOf($marker)
+            $start | Should -BeGreaterThan 0
+            $end = $script:SetupText.IndexOf('.Add_Click', ($start + $marker.Length))
+            $block = $script:SetupText.Substring($start, $end - $start)
+            $block | Should -Match 'Get-SetupUniqueValue'
+        }
+    }
+
+    It 'keeps only one default usage location and labels the default row' {
+        . Import-SetupFunctions -Names @('Set-SetupUsageDefaultFlag')
+        $script:Model = [ordered]@{
+            usageLocations = @(
+                [ordered]@{ code = 'US'; name = 'United States'; default = $true },
+                [ordered]@{ code = 'GB'; name = 'United Kingdom'; default = $false },
+                [ordered]@{ code = 'CA'; name = 'Canada'; default = $false }
+            )
+        }
+        Set-SetupUsageDefaultFlag -Index 2 -IsDefault $true
+        @($script:Model['usageLocations'] | Where-Object { $_['default'] }).Count | Should -Be 1
+        $script:Model['usageLocations'][2]['default'] | Should -BeTrue
+        $script:Model['usageLocations'][0]['default'] | Should -BeFalse
+        Set-SetupUsageDefaultFlag -Index 2 -IsDefault $false
+        @($script:Model['usageLocations'] | Where-Object { $_['default'] }).Count | Should -Be 0
+
+        $script:SetupText | Should -Match 'if \(Get-MapBool \$_ ''default'' \$false\) \{ '' \(default\)'' \} else \{ '''' \}'
+        $script:SetupText | Should -Match '\$script:UsageDefaultCheck\.Add_Checked\(\{'
+        $script:SetupText | Should -Match '\$script:UsageDefaultCheck\.Add_Unchecked\(\{'
+        $script:SetupText | Should -Match 'Set-SetupUsageDefaultFlag -Index \$idx -IsDefault \$true'
+    }
+
+    It 'strips temporary paths and headers from validation output and parses errors and warnings' {
+        . Import-SetupFunctions -Names @('Format-SetupValidationOutput', 'Get-SetupValidationMessages')
+        $tempPath = Join-Path ([System.IO.Path]::GetTempPath()) 'onboarding_setup_deadbeef.json'
+        $raw = @(
+            ('Config INVALID: {0}' -f $tempPath),
+            "ERROR: departments entry 'it' references unknown defaultLocationId 'missing'.",
+            ('WARN: fallback path {0} was ignored' -f $tempPath),
+            ''
+        ) -join [Environment]::NewLine
+        $clean = Format-SetupValidationOutput -Text $raw -TempPath $tempPath
+        $clean | Should -Not -Match 'Config INVALID:'
+        $clean | Should -Not -Match 'Config OK:'
+        $clean | Should -Not -Match 'onboarding_setup_deadbeef'
+        $clean | Should -Match 'WARN: fallback path'
+        $clean | Should -Match "ERROR: departments entry 'it'"
+        (Format-SetupValidationOutput -Text ('Config OK: {0}' -f $tempPath) -TempPath $tempPath) | Should -Be ''
+
+        $errors = @(Get-SetupValidationMessages -Text $raw -Prefix 'ERROR:')
+        $errors.Count | Should -Be 1
+        $errors[0] | Should -Be "departments entry 'it' references unknown defaultLocationId 'missing'."
+        $warnings = @(Get-SetupValidationMessages -Text $raw -Prefix 'WARN:')
+        $warnings.Count | Should -Be 1
+        $warnings[0] | Should -Match 'fallback path'
+        $script:SetupText | Should -Match 'function Test-SetupConfigText'
+        $script:SetupText | Should -Match 'Errors = \$errorMessages; Warnings = \$warningMessages; UsedTool = \$true'
+    }
+
+    It 'maps validation errors to the editor tab that owns the affected fields' {
+        . Import-SetupFunctions -Names @('Get-SetupTabIndexForValidationError', 'Get-SetupTabName')
+        (Get-SetupTabIndexForValidationError -Message "usageLocations entry has an invalid code 'XX'.") | Should -Be 2
+        (Get-SetupTabIndexForValidationError -Message 'Each locations entry must be a JSON object.') | Should -Be 2
+        (Get-SetupTabIndexForValidationError -Message "locations contains duplicate id 'hq'.") | Should -Be 2
+        (Get-SetupTabIndexForValidationError -Message "username format id 'bad id' is invalid.") | Should -Be 1
+        (Get-SetupTabIndexForValidationError -Message 'Each username.formats entry must be a JSON object.') | Should -Be 1
+        (Get-SetupTabIndexForValidationError -Message "licenses contains duplicate key 'e3'.") | Should -Be 3
+        (Get-SetupTabIndexForValidationError -Message 'Each groups entry must be a JSON object.') | Should -Be 3
+        (Get-SetupTabIndexForValidationError -Message "departments entry 'it' references unknown defaultLocationId 'x'.") | Should -Be 4
+        (Get-SetupTabIndexForValidationError -Message 'options.retry.maxAttempts must be an integer between 1 and 10.') | Should -Be 5
+        (Get-SetupTabIndexForValidationError -Message 'organization.defaultDomain is required.') | Should -Be 0
+        (Get-SetupTabIndexForValidationError -Message 'requirements.requireAtLeastOneGroup is true but the groups catalog is empty.') | Should -Be 0
+        (Get-SetupTabIndexForValidationError -Message '') | Should -Be 0
+        (Get-SetupTabName -Index 2) | Should -Be 'Locations'
+        (Get-SetupTabName -Index 4) | Should -Be 'Departments'
+    }
+
+    It 'describes references and only-entry warnings for removal confirmations' {
+        . Import-SetupFunctions -Names @('Get-MapValue', 'Get-MapText', 'Get-MapBool', 'Get-MapArray', 'Get-SetupRemovalDetails')
+        $script:Model = [ordered]@{
+            organization = [ordered]@{ defaultUsageLocation = 'GB' }
+            defaults = [ordered]@{ locationId = 'hq'; departmentId = 'it' }
+            username = [ordered]@{ formats = @([ordered]@{ id = 'flast'; enabled = $true }, [ordered]@{ id = 'f.last'; enabled = $false }) }
+            usageLocations = @(
+                [ordered]@{ code = 'US'; name = 'United States'; default = $true },
+                [ordered]@{ code = 'GB'; name = 'United Kingdom'; default = $false }
+            )
+            locations = @(
+                [ordered]@{ id = 'hq'; name = 'HQ'; usageLocation = 'GB' },
+                [ordered]@{ id = 'remote'; name = 'Remote'; usageLocation = 'US' }
+            )
+            licenses = @([ordered]@{ key = 'e3'; skuPartNumber = 'SPE_E3' }, [ordered]@{ key = 'e5'; skuPartNumber = 'SPE_E5' })
+            groups = @([ordered]@{ key = 'all'; displayName = 'All staff' }, [ordered]@{ key = 'contractors'; displayName = 'Contractors' })
+            departments = @([ordered]@{ id = 'it'; defaultLocationId = 'hq'; licenseKeys = @('e3'); groupKeys = @('all') })
+            options = [ordered]@{
+                contractor = [ordered]@{ excludeGroupKeys = @('contractors'); extraGroupKeys = @() }
+                copyAccess = [ordered]@{ excludeGroupKeys = @(); extraGroupKeys = @('all') }
+            }
+        }
+        (Get-SetupRemovalDetails -Kind 'username format' -Index 0) | Should -Match 'only enabled username format'
+        (Get-SetupRemovalDetails -Kind 'username format' -Index 1) | Should -Be ''
+        (Get-SetupRemovalDetails -Kind 'usage location' -Index 0) | Should -Match 'marked as the default usage location'
+        (Get-SetupRemovalDetails -Kind 'usage location' -Index 0) | Should -Match 'Used by location "remote"'
+        (Get-SetupRemovalDetails -Kind 'usage location' -Index 1) | Should -Match 'organization default usage location'
+        (Get-SetupRemovalDetails -Kind 'location' -Index 0) | Should -Match 'default location in Defaults'
+        (Get-SetupRemovalDetails -Kind 'location' -Index 0) | Should -Match 'department "it"'
+        (Get-SetupRemovalDetails -Kind 'license' -Index 0) | Should -Match 'default license by department "it"'
+        (Get-SetupRemovalDetails -Kind 'license' -Index 1) | Should -Be ''
+        (Get-SetupRemovalDetails -Kind 'group' -Index 0) | Should -Match 'options\.copyAccess\.extraGroupKeys'
+        (Get-SetupRemovalDetails -Kind 'group' -Index 0) | Should -Match 'department "it"'
+        (Get-SetupRemovalDetails -Kind 'group' -Index 1) | Should -Match 'options\.contractor\.excludeGroupKeys'
+        (Get-SetupRemovalDetails -Kind 'department' -Index 0) | Should -Match 'default department in Defaults'
+
+        $script:Model = [ordered]@{
+            organization = [ordered]@{ defaultUsageLocation = 'US' }
+            defaults = [ordered]@{ locationId = 'hq'; departmentId = 'it' }
+            username = [ordered]@{ formats = @([ordered]@{ id = 'flast'; enabled = $true }) }
+            usageLocations = @([ordered]@{ code = 'US'; name = 'United States'; default = $true })
+            locations = @([ordered]@{ id = 'hq'; name = 'HQ'; usageLocation = 'US' })
+            licenses = @(); groups = @()
+            departments = @([ordered]@{ id = 'it'; defaultLocationId = 'hq'; licenseKeys = @(); groupKeys = @() })
+            options = [ordered]@{ contractor = [ordered]@{}; copyAccess = [ordered]@{} }
+        }
+        (Get-SetupRemovalDetails -Kind 'usage location' -Index 0) | Should -Match 'At least one usage location is required'
+        (Get-SetupRemovalDetails -Kind 'location' -Index 0) | Should -Match 'At least one location is required'
+        (Get-SetupRemovalDetails -Kind 'department' -Index 0) | Should -Match 'At least one department is required'
+
+        @([regex]::Matches($script:SetupText, 'Confirm-SetupRemoval -Kind')).Count | Should -Be 6
+        $script:SetupText | Should -Match "Add_Click\(\{\s+Sync-AllEditors\s+\`$idx = \[int\]\`$script:FormatList\.SelectedIndex"
+        $script:SetupText | Should -Match '\$answer = \[System\.Windows\.MessageBox\]::Show\(\$script:Window, \$text, ''Confirm removal'', ''YesNo'', ''Warning''\)'
+    }
+
+    It 'creates timestamped backups before overwriting an existing configuration' {
+        . Import-SetupFunctions -Names @('Backup-SetupConfigFile')
+        $target = Join-Path $TestDrive 'backup-test.config.json'
+        (Backup-SetupConfigFile -TargetPath $target) | Should -Be ''
+        [System.IO.File]::WriteAllText($target, '{"value":1}', [System.Text.UTF8Encoding]::new($false))
+        $b1 = Backup-SetupConfigFile -TargetPath $target
+        $b1 | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath $b1 | Should -BeTrue
+        [System.IO.File]::ReadAllText($b1) | Should -Be '{"value":1}'
+        (Split-Path -Leaf $b1) | Should -Match '^backup-test\.config\.json\.\d{8}-\d{6}(-\d+)?\.bak$'
+        $b2 = Backup-SetupConfigFile -TargetPath $target
+        $b2 | Should -Not -BeNullOrEmpty
+        $b2 | Should -Not -Be $b1
+        Test-Path -LiteralPath $b2 | Should -BeTrue
+        [System.IO.File]::ReadAllText($target) | Should -Be '{"value":1}'
+
+        $saveStart = $script:SetupText.IndexOf('function Save-SetupConfig {')
+        $saveEnd = $script:SetupText.IndexOf('function Open-SetupConfigFile {')
+        $saveBody = $script:SetupText.Substring($saveStart, $saveEnd - $saveStart)
+        $saveBody.IndexOf('Backup-SetupConfigFile -TargetPath $TargetPath') | Should -BeGreaterThan 0
+        $saveBody.IndexOf('Backup-SetupConfigFile -TargetPath $TargetPath') | Should -BeLessThan $saveBody.IndexOf('Write-SetupConfigFile -TargetPath $TargetPath')
+        $saveBody | Should -Match 'Set-SetupDirtyState -Dirty \$false'
+    }
+
+    It 'tracks unsaved changes, prompts before close/reload/load, and shows the status indicator' {
+        . Import-SetupFunctions -Names @('Set-SetupDirtyState', 'Update-SetupDirtyStateOnEdit', 'Confirm-SetupUnsavedChanges')
+        $script:SuppressDirtyTracking = $false
+        $script:SuppressCountryFilter = $false
+        $script:IsLoadingLists = $false
+        $script:SetupStatusText = $null
+        $script:DirtyStateText = [pscustomobject]@{ Text = ''; Foreground = $null }
+        $script:Model = [ordered]@{}
+        $script:HasUnsavedChanges = $false
+        Set-SetupDirtyState -Dirty $false
+        $script:DirtyStateText.Text | Should -Be 'No unsaved changes'
+        ($script:DirtyStateText.Foreground -eq [System.Windows.Media.Brushes]::ForestGreen) | Should -BeTrue
+        $script:SuppressDirtyTracking = $true
+        Update-SetupDirtyStateOnEdit
+        $script:HasUnsavedChanges | Should -BeFalse
+        $script:SuppressDirtyTracking = $false
+        Update-SetupDirtyStateOnEdit
+        $script:HasUnsavedChanges | Should -BeTrue
+        $script:DirtyStateText.Text | Should -Be 'Unsaved changes'
+        ($script:DirtyStateText.Foreground -eq [System.Windows.Media.Brushes]::DarkGoldenrod) | Should -BeTrue
+        Set-SetupDirtyState -Dirty $false
+        $script:HasUnsavedChanges = $false
+        (Confirm-SetupUnsavedChanges -Action 'testing') | Should -BeTrue
+
+        $script:SetupText | Should -Match '<TextBlock x:Name="DirtyStateText"[^>]*Text="No unsaved changes"'
+        $script:SetupText | Should -Match '\[System\.Windows\.Controls\.Primitives\.TextBoxBase\]::TextChangedEvent'
+        $script:SetupText | Should -Match '\[System\.Windows\.Controls\.Primitives\.Selector\]::SelectionChangedEvent'
+        $script:SetupText | Should -Match '\[System\.Windows\.Controls\.Primitives\.ToggleButton\]::CheckedEvent'
+        $script:SetupText | Should -Match '\[System\.Windows\.Controls\.Primitives\.ToggleButton\]::UncheckedEvent'
+        $script:SetupText | Should -Match '\$script:Window\.Add_Closing\(\{'
+        $script:SetupText | Should -Match '\$script:FooterReloadButton\.Add_Click\(\{\s+if \(-not \(Confirm-SetupUnsavedChanges -Action ''reloading the configuration''\)\) \{ return \}'
+        $script:SetupText | Should -Match 'if \(-not \(Confirm-SetupUnsavedChanges -Action \(''opening \{0\}'' -f \[System\.IO\.Path\]::GetFileName\(\$chosenPath\)\)\)\) \{ return \}'
+        $script:SetupText | Should -Match '\$answer = \[System\.Windows\.MessageBox\]::Show\(\$script:Window, \$text, ''Unsaved changes'', ''YesNoCancel'', ''Warning''\)'
+        $script:SetupText | Should -Match '\$script:SuppressDirtyTracking = \$prevSuppress'
+    }
+
+    It 'shows validation results in a Copy-enabled dialog and selects the tab for the first error' {
+        $dialogStart = $script:SetupText.IndexOf('function Show-SetupValidationDialog')
+        $dialogEnd = $script:SetupText.IndexOf('function Test-SetupConfigText', $dialogStart)
+        $dialogStart | Should -BeGreaterThan 0
+        $dialogEnd | Should -BeGreaterThan $dialogStart
+        $dialog = $script:SetupText.Substring($dialogStart, $dialogEnd - $dialogStart)
+        $dialog | Should -Match '<Button x:Name="SetupDialogCopy" Content="Copy"'
+        $dialog | Should -Match '<Button x:Name="SetupDialogExtra" Content="Save anyway"'
+        $dialog | Should -Match '<Button x:Name="SetupDialogOk" Content="OK"'
+        $dialog | Should -Match '\[System\.Windows\.Clipboard\]::SetText\(\[string\]\$script:SetupActiveDialogText\.Text\)'
+        $dialog | Should -Match '\$sender\.Content = ''Copied'''
+        $dialog | Should -Match '\$sender\.Content = ''Copy failed'''
+        $dialog | Should -Match 'if \(\$ShowSaveAnyway\)'
+        $dialog.IndexOf('x:Name="SetupDialogCopy"') | Should -BeLessThan $dialog.IndexOf('x:Name="SetupDialogOk"')
+
+        $script:SetupText | Should -Match 'Select-SetupTabForValidationErrors -Check \$check'
+        @([regex]::Matches($script:SetupText, 'Select-SetupTabForValidationErrors -Check \$check')).Count | Should -Be 2
+        $script:SetupText | Should -Match '\$proceed = \[bool\]\(Show-SetupValidationDialog -Title ''Configuration validation failed''[^\r\n]*-ShowSaveAnyway\)'
+        $script:SetupText | Should -Match 'Show-SetupValidationDialog -Title ''Configuration valid'''
+        $script:SetupText | Should -Match 'Show-SetupValidationDialog -Title ''Configuration invalid'''
+        $script:SetupText | Should -Match 'Get-SetupCurrentJson'
+        $script:SetupText | Should -Match '\$script:SetupTabs\.SelectedIndex = \$idx'
+    }
+
+    It 'returns sanitized validation output from -ValidateOnly without a temp path' {
+        $config = Get-Content -LiteralPath $script:SamplePath -Raw | ConvertFrom-Json
+        $config.organization.defaultDomain = 'not a valid domain'
+        $fixture = Join-Path $TestDrive 'invalid-setup-validateonly.config.json'
+        [System.IO.File]::WriteAllText($fixture, ($config | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+        $output = & $script:HostExe -NoProfile -File $script:SetupPath -ValidateOnly -ConfigPath $fixture 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        $joined = ($output -join "`n")
+        $joined | Should -Match 'Setup ValidateOnly failed'
+        $joined | Should -Match 'ERROR: organization\.defaultDomain'
+        $joined | Should -Not -Match 'Config INVALID:'
+        $joined | Should -Not -Match 'onboarding_setup_'
+        $joined | Should -Not -Match 'AppData\\Local\\Temp'
     }
 }

@@ -95,7 +95,7 @@
     pwsh -STA -File .\M365-Onboarding-GUI.ps1 -ValidateOnly
 
 .NOTES
-    Version : 1.5.2
+    Version : 1.6.0
     Requires: Windows PowerShell 5.1+ or PowerShell 7+ (Windows, STA thread)
     Modules : Microsoft.Graph.Authentication (2.x)
     Project : https://github.com/ChrisMunnPS/m365-onboarding
@@ -141,8 +141,8 @@ param(
 # Constants and non-sensitive settings persistence
 # ---------------------------------------------------------------------------------------------------
 $script:ToolName = 'Microsoft 365 User Onboarding'
-$script:ToolVersion = '1.5.2'
-$script:ReleaseDate = '2027-01-01'
+$script:ToolVersion = '1.6.0'
+$script:ReleaseDate = '2027-01-02'
 $script:ProjectUrl = 'https://github.com/ChrisMunnPS/m365-onboarding'
 $script:TemporaryAccessPassMinMinutes = 10
 $script:TemporaryAccessPassMaxMinutes = 480
@@ -7253,7 +7253,7 @@ $mainXaml = @'
         <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="HeaderOperatorText" Text="Not connected" Foreground="#FFFFFF" FontSize="12" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="430"/>
           <TextBlock x:Name="HeaderProfileText" Text="Permission profile: provisioning (not connected)" Foreground="#A9C1D9" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0"/>
-          <TextBlock x:Name="VersionText" Text="v1.5.2" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+          <TextBlock x:Name="VersionText" Text="v1.6.0" Foreground="#8FA9C4" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0"/>
           <Button x:Name="HeaderGitHubButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Height="23" Padding="8,0" FontSize="11" HorizontalAlignment="Right" Margin="0,4,0,0" ToolTip="Open the project page on GitHub"/>
         </StackPanel>
       </Grid>
@@ -7866,7 +7866,7 @@ $mainXaml = @'
               <Border Style="{StaticResource Card}">
                 <StackPanel>
                   <TextBlock Text="About and links" Style="{StaticResource CardHeader}"/>
-                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.5.2. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, restore directly from the onboarding run JSON saved at user creation, year and English month-name audit logs and JSON summaries, a WPF configuration editor (setup.ps1) with live tenant licence inventory, searchable country pickers that set the language, auto-sized buttons and checkbox defaults, and full audit logging."/>
+                  <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Microsoft 365 User Onboarding v1.6.0. Single-file PowerShell + WPF onboarding tool with tenant-derived assignable licenses, least-privilege Microsoft Graph access, permission readiness, Temporary Access Pass, lifecycle attributes, copy access, CSV bulk onboarding, retry with resume, approval hand-off, permission snapshot export and restore for returning or re-enabled accounts, restore directly from the onboarding run JSON saved at user creation, year and English month-name audit logs and JSON summaries, a WPF configuration editor (setup.ps1) with live tenant licence inventory, searchable country pickers that set the language, auto-sized buttons, unique list placeholders, unsaved-change prompts, copyable validation dialogs, automatic .bak backups, checkbox defaults and full audit logging."/>
                   <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <Button x:Name="GitHubLinkButton" Content="GitHub repository" Style="{StaticResource BtnSmall}" Width="132" Margin="0,0,8,0"/>
                     <Button x:Name="PortfolioLinkButton" Content="Portfolio" Style="{StaticResource BtnSmall}" Width="90" Margin="0,0,8,0"/>
